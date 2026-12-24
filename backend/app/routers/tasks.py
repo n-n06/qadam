@@ -8,7 +8,7 @@ from ..permissions import has_permission
 from ..schemas import EventOut, TaskCreate, TaskDetail, TaskOut, TaskPatch
 from ..security import require
 from ..serializers import task_out
-from ..services.drafting import resolve_due_text
+from ..services.rules import resolve_due_text
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 

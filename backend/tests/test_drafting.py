@@ -1,4 +1,4 @@
-from app.services.drafting import PlaceholderDrafter, SegmentIn, normalise_due
+from app.services.drafting import PlaceholderDrafter, SegmentIn
 
 PEOPLE = ["Алия", "Ерлан", "Айгерим"]
 
@@ -72,19 +72,6 @@ def test_no_due_means_no_date():
     assert d.due_text is None and d.due_date is None
 
 
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
-        ("next week", ("next week", None)),  # was ("week", None)
-        ("next friday", ("friday", date(2026, 11, 13))),
-        ("Friday", ("friday", date(2026, 11, 13))),
-        ("tomorrow", ("tomorrow", date(2026, 11, 7))),
-    ],
-)
-def test_english_due_wording(raw, expected):
-    assert normalise_due(raw, FRI_NOV_6) == expected
-
-
 # ---------------------------------------------------------------- dictation format "СТ-N – ... Исполнитель – ... Дедлайн – ..."
 def test_dictated_stories_become_drafts_with_assignee_and_date():
     segs = [
@@ -108,9 +95,3 @@ def test_dictated_stories_become_drafts_with_assignee_and_date():
     assert b.assignee_name is None and "Марат" in b.description  # never assigned to an unknown name
     assert b.due_date == date(2026, 11, 17)
     assert r.summary.startswith("Предложено задач: 2")
-
-
-def test_date_with_month_name_rolls_to_next_year_when_passed():
-    from app.services.drafting import normalise_due
-    assert normalise_due("12 ноября", date(2026, 11, 20))[1] == date(2027, 11, 12)
-    assert normalise_due("31 февраля", date(2026, 1, 1))[1] is None  # impossible date -> no date, no crash

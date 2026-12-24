@@ -9,7 +9,7 @@ from .config import get_settings
 from .db import engine
 from .models import DraftTask, Meeting, Segment, Task, TaskEvent, User, utcnow
 from .security import hash_password
-from .services.drafting import resolve_due_text
+from .services.rules import resolve_due_text
 
 log = logging.getLogger("qadam.seed")
 

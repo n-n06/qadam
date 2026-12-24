@@ -9,7 +9,7 @@ from ..models import DraftTask, Meeting, Task, TaskEvent, User, utcnow
 from ..schemas import DraftOut, DraftPatch, TaskOut
 from ..security import require
 from ..services import audit
-from ..services.drafting import resolve_due_text
+from ..services.rules import resolve_due_text
 from ..serializers import draft_out, task_out
 
 router = APIRouter(prefix="/api/drafts", tags=["review"])

@@ -29,14 +29,6 @@ from .drafting import (
     DraftProposal,
     RuleDrafter,
     SegmentIn,
-    all_dues,
-    capitalize,
-    find_person,
-    is_action_cue,
-    is_hedge,
-    name_pattern,
-    parse_due,
-    split_sentences,
     summarize,
 )
 from .llm_prompts import (
@@ -47,6 +39,16 @@ from .llm_prompts import (
     MAX_TITLE,
     REFINE_SCHEMA,
     prompts_for,
+)
+from .rules import (
+    all_dues,
+    capitalize,
+    find_person,
+    is_action_cue,
+    is_hedge,
+    name_pattern,
+    parse_due,
+    split_sentences,
 )
 
 log = logging.getLogger("qadam.llm")
