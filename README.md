@@ -14,7 +14,7 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | Transcription | **faster-whisper** (CTranslate2 build of OpenAI Whisper), runs on your own hardware |
 | NLP (draft tasks) | Rule-based drafter by default; experimental self-hosted LLM drafter (Qwen + llama.cpp) behind `DRAFTER=llm`, see below |
 
-## What is implemented (MVP = F1, F3, F4, F5-interface, F6; Sprint 6 adds F2)
+## What is implemented (MVP = F1, F3, F4, F5-interface, F6; Sprint 6 adds F2 and the F10 audit log)
 
 | Feature (A2) | Where |
 | --- | --- |
@@ -25,8 +25,9 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | **F2** Sprints (US13) | `SprintsPage.jsx`, `components/sprints.jsx`, `routers/sprints.py`; board and backlog filtered by sprint. See [Sprints](#sprints-f2). |
 | **F3** Task detail + activity history | `components/TaskModal.jsx`, `TaskEvent` model. |
 | **F7** Login + roles (RBAC) | `security.py`, `permissions.py`, `routers/auth.py`, `routers/users.py`, `LoginPage.jsx`, `TeamPage.jsx`. See below. |
+| **F10** Review log (US14, audit log only) | `AuditPage.jsx`, `services/audit.py`, `routers/audit.py`. See [Review log](#review-log-f10). |
 
-Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход**, **Спринты** and **Команда** (admin only).
+Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход**, **Спринты**, **Журнал решений** (lead and admin) and **Команда** (admin only).
 
 ## Auth & roles (F7)
 
@@ -48,6 +49,7 @@ For a real deployment set `SEED_DEMO=false`, `JWT_SECRET`, `ADMIN_EMAIL` / `ADMI
 | Edit / move tasks, add them to a sprint | assigned to or created by them | any | any |
 | Create / edit / delete sprints | — | ✓ | ✓ |
 | Approve / edit / reject AI drafts (F6) | — | ✓ | ✓ |
+| Read the review log (F10) | — | ✓ | ✓ |
 | Manage users, roles, passwords | — | — | ✓ |
 
 The table lives in one place: `backend/app/permissions.py`. Endpoints use `Depends(require("<permission>"))`; ownership checks sit next to the endpoint. The frontend hides controls using the permission list from `/api/auth/me`, but the API is what enforces it.
@@ -73,7 +75,15 @@ How sessions work:
 - **Доска** opens on the running sprint (goal, dates, progress in the header); the selection is in the URL
   (`/board?sprint=3`, `all`, `none`).
 
-Deliberately *not* implemented (per A2/A4/A12): workload-based assignee suggestion (I7b), transcript-snippet traceability beyond the quote on the review card (F9), video/screen share (F11), speaker diarization (see limitations).
+## Review log (F10)
+
+Every edit, approval and rejection of an AI draft adds a row: who, when, old and new values, and the task an approval
+created. The row is saved in the same transaction as the decision; saving a draft without changes adds nothing.
+Entries keep a copy of the draft title, because «Пересоздать черновики» deletes pending drafts. `GET /api/audit` is
+read-only and needs `audit.read` (lead, admin). The log starts with this version: earlier decisions are not backfilled.
+Auto-approve, the other half of F10, stays postponed: human review is required.
+
+Deliberately *not* implemented (per A2/A4/A12): auto-approve (F10), workload-based assignee suggestion (I7b), transcript-snippet traceability beyond the quote on the review card (F9), video/screen share (F11), speaker diarization (see limitations).
 
 ## Run it
 

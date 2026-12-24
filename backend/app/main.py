@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .db import init_db
-from .routers import auth, calls, drafts, meetings, sprints, tasks, users
+from .routers import audit, auth, calls, drafts, meetings, sprints, tasks, users
 from .seed import ensure_admin, seed_demo
 from .services import livekit_service
 
@@ -39,6 +39,7 @@ app.include_router(users.router)
 app.include_router(meetings.router)
 app.include_router(calls.router)
 app.include_router(drafts.router)
+app.include_router(audit.router)
 app.include_router(tasks.router)
 app.include_router(sprints.router)
 

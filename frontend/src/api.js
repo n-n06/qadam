@@ -127,4 +127,6 @@ export const api = {
   createSprint: (body) => request("/sprints", { method: "POST", body }),
   updateSprint: (id, patch) => request(`/sprints/${id}`, { method: "PATCH", body: patch }),
   deleteSprint: (id) => request(`/sprints/${id}`, { method: "DELETE" }),
+
+  audit: () => request("/audit"),
 };

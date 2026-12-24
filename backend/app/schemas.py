@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, computed_field
 
@@ -95,6 +95,26 @@ class DraftPatch(BaseModel):
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
     due_date: Optional[date] = None
+
+
+class AuditChange(BaseModel):
+    field: str
+    old: Any = None
+    new: Any = None
+
+
+class AuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    action: Literal["edit", "approve", "reject"]
+    actor_id: int
+    created_at: datetime
+    draft_id: int
+    draft_title: str
+    meeting_id: int
+    meeting_title: str = ""
+    task_id: Optional[int]
+    changes: list[AuditChange]
 
 
 class MeetingCreate(BaseModel):

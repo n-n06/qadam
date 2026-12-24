@@ -19,6 +19,7 @@ import {
   IconChecklist,
   IconChevronDown,
   IconFlag,
+  IconHistory,
   IconKey,
   IconLayoutKanban,
   IconListDetails,
@@ -43,6 +44,7 @@ const NAV = [
   { to: "/backlog", label: "Задачи", icon: IconListDetails },
   { to: "/sprints", label: "Спринты", icon: IconFlag },
   { to: "/board", label: "Доска", icon: IconLayoutKanban },
+  { to: "/audit", label: "Журнал решений", icon: IconHistory, permission: "audit.read" },
   { to: "/team", label: "Команда", icon: IconUsers, permission: "users.manage" },
 ];
 

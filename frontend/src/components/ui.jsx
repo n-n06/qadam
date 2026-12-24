@@ -76,7 +76,7 @@ export function EmptyState({ icon: Icon, title, children }) {
 export function Forbidden() {
   return (
     <EmptyState icon={IconLock} title="Недостаточно прав">
-      Этот раздел доступен только администратору.{" "}
+      Этот раздел недоступен для вашей роли.{" "}
       <Button component={Link} to="/meetings" variant="subtle" size="compact-sm">На главную</Button>
     </EmptyState>
   );

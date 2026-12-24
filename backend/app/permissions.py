@@ -25,6 +25,7 @@ _MEMBER = {
 _LEAD = _MEMBER | {
     "meetings.manage",  # same as above, for any meeting
     "drafts.review",  # edit / approve / reject AI drafts (F6)
+    "audit.read",  # the log of those decisions (US14)
     "tasks.update",  # any task
     "sprints.manage",  # create, edit, delete sprints
 }

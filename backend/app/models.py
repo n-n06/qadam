@@ -81,6 +81,23 @@ class DraftTask(SQLModel, table=True):
     task_id: Optional[int] = None
 
 
+class DraftAudit(SQLModel, table=True):
+    """Who edited, approved or rejected an AI proposal, and what changed (US14). Rows are only ever added."""
+
+    __tablename__ = "draft_audit"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # Not a foreign key: reprocessing a meeting deletes its pending drafts, the log has to outlive them.
+    # For the same reason the title is copied here.
+    draft_id: int
+    draft_title: str
+    meeting_id: int = Field(foreign_key="meetings.id")
+    task_id: Optional[int] = Field(default=None, foreign_key="tasks.id")  # the task an approval created
+    actor_id: int = Field(foreign_key="users.id")
+    action: str  # edit | approve | reject
+    changes: list = Field(default_factory=list, sa_column=Column(JSON))  # [{"field", "old", "new"}]
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class Sprint(SQLModel, table=True):
     """A planning period (F2). Sprints never overlap, so a date belongs to at most one of them."""
 

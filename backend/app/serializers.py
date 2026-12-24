@@ -1,8 +1,8 @@
 """ORM object -> API model helpers (they add the joined fields the UI needs)."""
 from sqlmodel import Session, func, select
 
-from .models import DraftTask, Meeting, Sprint, Task
-from .schemas import DraftOut, MeetingOut, TaskOut
+from .models import DraftAudit, DraftTask, Meeting, Sprint, Task
+from .schemas import AuditOut, DraftOut, MeetingOut, TaskOut
 from .services.sprints import suggest_sprint
 
 
@@ -22,6 +22,11 @@ def draft_out(session: Session, d: DraftTask) -> DraftOut:
             "meeting_skipped_note": m.skipped_note if m else "",
         }
     )
+
+
+def audit_out(session: Session, e: DraftAudit) -> AuditOut:
+    m = session.get(Meeting, e.meeting_id)
+    return AuditOut.model_validate(e).model_copy(update={"meeting_title": m.title if m else ""})
 
 
 def task_out(session: Session, t: Task) -> TaskOut:

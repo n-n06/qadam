@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
 import { AuthProvider, FullScreenLoader, TeamProvider, useAuth } from "./context.jsx";
 import { Forbidden } from "./components/ui.jsx";
+import AuditPage from "./pages/AuditPage.jsx";
 import BacklogPage from "./pages/BacklogPage.jsx";
 import BoardPage from "./pages/BoardPage.jsx";
 import CallPage from "./pages/CallPage.jsx";
@@ -45,6 +46,7 @@ function AppRoutes() {
         <Route path="backlog" element={<BacklogPage />} />
         <Route path="sprints" element={<SprintsPage />} />
         <Route path="board" element={<BoardPage />} />
+        <Route path="audit" element={<RequirePermission permission="audit.read"><AuditPage /></RequirePermission>} />
         <Route path="team" element={<RequirePermission permission="users.manage"><TeamPage /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/meetings" replace />} />
       </Route>
