@@ -46,7 +46,7 @@ from .rules import (
     find_person,
     is_action_cue,
     is_hedge,
-    name_pattern,
+    named_people,
     parse_due,
     split_sentences,
 )
@@ -106,7 +106,7 @@ def _norm(text: str) -> str:
 def checked_assignee(name: Optional[str], text: str, people: Sequence[str]) -> Optional[str]:
     """The canonical teammate name, only if the model's name is a teammate AND that teammate is named in `text`."""
     person = find_person(name or "", people)
-    return person if person and name_pattern(person).search(text) else None
+    return person if person and person in named_people(text, people) else None
 
 
 def checked_due(wording: Optional[str], text: str, today: Optional[date]) -> tuple[Optional[str], Optional[date]]:

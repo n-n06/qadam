@@ -23,9 +23,14 @@ from .rules import (
     STORY,
     TOPIC,
     capitalize,
+    find_owner,
     find_person,
     parse_due,
+    proposed_owner,
+    proposes_own_task,
+    says_what_to_do,
     split_sentences,
+    task_due,
     task_title,
 )
 
@@ -78,6 +83,9 @@ def summarize(drafts: Sequence[DraftProposal]) -> str:
     return f"Предложено задач: {len(drafts)}. " + "; ".join(parts) + "."
 
 
+OWNER_WINDOW = 3  # sentences: "пусть сделает X" said later than that is about something else
+
+
 class RuleDrafter:
     """Rule-based drafter (ru + a bit of en): case-aware names, weekday -> date. No network, deterministic."""
 
@@ -87,20 +95,21 @@ class RuleDrafter:
         result = DraftingResult()
         current: Optional[DraftProposal] = None
         structured = False  # current draft came from the "СТ-N – ..." dictation format
+        position = said_at = 0  # number of this sentence, and of the last one about the current task
 
-        def apply_attrs(draft: DraftProposal, sentence: str) -> None:
-            person = find_person(sentence, known_people)
-            due = parse_due(sentence, today)
-            if person:
-                draft.assignee_name = person
-                draft.source_quote = sentence
+        def attach(draft: DraftProposal, sentence: str, owner: Optional[str]) -> None:
+            due = task_due(sentence, today)
+            if owner:
+                draft.assignee_name = owner
             if due:
                 draft.due_text, draft.due_date = due
+            if owner or due:
                 draft.source_quote = sentence
 
         for seg in segments:
             collecting_criteria = False
             for sent in split_sentences(seg.text):
+                position += 1
                 story = STORY.match(sent)
                 if story:  # dictation format "СТ-16, выделение правил в модуль" starts a task
                     current = DraftProposal(title=capitalize(story.group(2).strip(" .,;")), source_quote=sent)
@@ -134,18 +143,25 @@ class RuleDrafter:
                 done_when = DONE_WHEN.match(sent)
                 if done_when and current:
                     current.acceptance_criteria.append(capitalize(done_when.group(1).strip()))
-                    collecting_criteria = True
+                    collecting_criteria, said_at = True, position
                     continue
                 if collecting_criteria and current:
                     current.acceptance_criteria.append(capitalize(sent))
+                    said_at = position
                     continue
-                if PROPOSE.search(sent) and not OWNER.search(sent):
+                assigns = OWNER.search(sent)
+                if PROPOSE.search(sent) and (not assigns or proposes_own_task(sent, known_people)):
                     structured = False
                     current = DraftProposal(title=task_title(sent), description=sent, source_quote=sent)
-                    apply_attrs(current, sent)
+                    owner_of = find_owner if assigns else proposed_owner
+                    attach(current, sent, owner_of(sent, known_people))
                     result.drafts.append(current)
-                elif OWNER.search(sent) and current:
-                    apply_attrs(current, sent)
+                    said_at = position
+                elif assigns and current and position - said_at <= OWNER_WINDOW:
+                    if current.assignee_name and says_what_to_do(sent, known_people):
+                        continue  # the task has its owner, this one is given other work ("тестирование возьмёт Алия")
+                    attach(current, sent, find_owner(sent, known_people))
+                    said_at = position
 
         for d in result.drafts:
             d.description = d.description.strip()

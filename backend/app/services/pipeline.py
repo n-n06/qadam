@@ -6,6 +6,7 @@ and the UI then offers manual audio / transcript upload.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from pathlib import Path
 
 from sqlmodel import Session, delete, select
@@ -25,8 +26,10 @@ def generate_drafts(session: Session, meeting: Meeting) -> None:
         select(Segment).where(Segment.meeting_id == meeting.id).order_by(Segment.start_sec, Segment.id)
     ).all()
     users = session.exec(select(User)).all()
-    by_name = {u.name: u for u in users}
-    lead = next((u for u in users if u.role == "lead"), None)
+    team = [u for u in users if u.is_active]
+    namesakes = Counter(u.name for u in team)
+    by_name = {u.name: u for u in team if namesakes[u.name] == 1}  # two people with one name: never guess which
+    lead = next((u for u in team if u.role == "lead"), None)
 
     result = get_drafter(get_settings().drafter).generate(
         [SegmentIn(s.start_sec, s.speaker, s.text) for s in segs],

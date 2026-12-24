@@ -1,3 +1,7 @@
+from sqlmodel import Session, select
+
+from app.db import engine
+from app.models import User
 from app.services import pipeline
 from app.services.drafting import SegmentIn
 from app.services.transcription import TranscriptionResult
@@ -83,3 +87,23 @@ def test_call_token_needs_livekit_config(client):
     meeting = client.post("/api/meetings", json={"title": "Звонок"}).json()
     r = client.post(f"/api/meetings/{meeting['id']}/call/token")
     assert r.status_code == 503
+
+
+def test_owner_is_never_a_deactivated_user_or_a_guess_between_namesakes(client):
+    def owner_of_new_draft():
+        meeting = client.post("/api/meetings", json={"title": "Стендап"}).json()
+        text = "Нужно обновить документацию. Пусть сделает Айгерим."
+        client.post(f"/api/meetings/{meeting['id']}/transcript", json={"text": text})
+        return client.get(f"/api/meetings/{meeting['id']}").json()["drafts"][0]["assignee_id"]
+
+    assert owner_of_new_draft() == 3
+    with Session(engine) as session:
+        session.add(User(name="Айгерим"))
+        session.commit()
+    assert owner_of_new_draft() is None  # two of them: a person has to choose
+    with Session(engine) as session:
+        for user in session.exec(select(User).where(User.name == "Айгерим")).all():
+            user.is_active = False
+            session.add(user)
+        session.commit()
+    assert owner_of_new_draft() is None
