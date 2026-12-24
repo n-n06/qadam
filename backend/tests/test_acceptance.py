@@ -1,4 +1,4 @@
-"""Acceptance checks with failure cases (US3 / US4 / US7).
+"""Acceptance checks with failure cases (US3 / US4 / US7, US9 / US10 of Sprint 5).
 
 Assumed mapping (adjust the labels to your backlog wording if it differs):
   US3 - the lead reviews AI drafts: edit, approve; only approved drafts become tasks.
@@ -111,3 +111,34 @@ def test_us7_task_from_meeting_exposes_meeting_title_manual_task_does_not(client
     by_id = {t["id"]: t for t in client.get("/api/tasks").json()}
     assert by_id[from_meeting["id"]]["origin_meeting_title"] == "Планирование спринта"
     assert by_id[manual["id"]]["origin_meeting_id"] is None and by_id[manual["id"]]["origin_meeting_title"] is None
+
+
+# ------------------------------------------------------------------ US9 source sentence (ST12, M2)
+def test_us9_every_draft_shows_the_sentence_it_came_from(client):
+    said = "Нужно обновить документацию. Пусть сделает Айгерим, срок — завтра. Надо починить логин."
+    meeting_id = _new_meeting_with_drafts(client, said)
+    drafts = client.get(f"/api/meetings/{meeting_id}").json()["drafts"]
+    assert [d["source_quote"] for d in drafts] == ["Пусть сделает Айгерим, срок — завтра.", "Надо починить логин."]
+
+
+# ------------------------------------------------------------------ US10 recovery from a failed transcription (ST13, M3)
+def test_us10_transcript_upload_recovers_a_failed_meeting(client, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("whisper down")
+
+    monkeypatch.setattr(pipeline, "transcribe_file", boom)
+    url = f"/api/meetings/{client.post('/api/meetings', json={'title': 'Сломанная'}).json()['id']}"
+    client.post(f"{url}/audio", files={"file": ("a.ogg", b"x", "audio/ogg")})
+    assert client.get(url).json()["status"] == "failed"
+
+    assert client.post(f"{url}/transcript", json={"text": "Ерлан: Нужно обновить документацию."}).status_code == 202
+    recovered = client.get(url).json()
+    assert recovered["status"] == "ready" and not recovered["error"]
+    draft_id = recovered["drafts"][0]["id"]
+    assert client.post(f"/api/drafts/{draft_id}/approve").status_code == 201
+
+
+def test_us10_failure_an_empty_transcript_is_refused_and_the_meeting_stays(client):
+    meeting = client.post("/api/meetings", json={"title": "Пустая"}).json()
+    assert client.post(f"/api/meetings/{meeting['id']}/transcript", json={"text": " \n "}).status_code == 422
+    assert client.get(f"/api/meetings/{meeting['id']}").json()["status"] == "scheduled"

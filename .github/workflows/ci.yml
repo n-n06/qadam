@@ -17,9 +17,22 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+      - name: Tests
+        shell: bash
+        run: |
+          python -m pytest -q | tee pytest.txt || {
+            grep -E '^(FAILED|ERROR)' pytest.txt | head -10 | sed 's/^/::error::/'  # shown on the pull request
+            exit 1
+          }
       - name: Drafter vs answer key (recall >= 80%, 0 invented)
         run: python eval/run_eval.py
+      - name: Drafter on synthetic and real meetings (report only)
+        shell: bash
+        run: |
+          for set in synthetic real; do
+            python eval/run_eval.py --meetings "eval/$set" --report-only | tee "$set.txt"
+            echo "::notice title=Drafter on $set meetings::$(tail -n 1 "$set.txt")"
+          done
 
   frontend:
     runs-on: ubuntu-latest
@@ -34,4 +47,16 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
+
+  server-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        shell: bash
+        run: |
+          shellcheck --severity=warning -f gcc deploy/stand/deploy.sh deploy/stand/backup.sh deploy/stand/test.sh \
+            | sed "s/^/::error::/"
+      - run: bash deploy/stand/test.sh

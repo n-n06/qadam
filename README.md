@@ -14,7 +14,7 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | Transcription | **faster-whisper** (CTranslate2 build of OpenAI Whisper), runs on your own hardware |
 | NLP (draft tasks) | Rule-based drafter by default; experimental self-hosted LLM drafter (Qwen + llama.cpp) behind `DRAFTER=llm`, see below |
 
-## What is implemented (MVP = F1, F3, F4, F5-interface, F6)
+## What is implemented (MVP = F1, F3, F4, F5-interface, F6; Sprint 6 adds F2 and the F10 audit log)
 
 | Feature (A2) | Where |
 | --- | --- |
@@ -22,10 +22,12 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | **F5** Draft tasks from transcript | `services/drafting.py` (interface), `services/pipeline.py`. Never invents assignee / due date → "не указан" (F5 AC2). |
 | **F6** Human review gate | `ReviewPage.jsx`, `routers/drafts.py`. Edit / approve / reject. Unreviewed drafts exist *only* in the review queue, never in backlog or board (F6 AC2). |
 | **F1** Backlog + Kanban board | `BacklogPage.jsx`, `BoardPage.jsx` (drag & drop), `routers/tasks.py`, manual task creation as the pilot fallback. |
+| **F2** Sprints (US13) | `SprintsPage.jsx`, `components/sprints.jsx`, `routers/sprints.py`; board and backlog filtered by sprint. See [Sprints](#sprints-f2). |
 | **F3** Task detail + activity history | `components/TaskModal.jsx`, `TaskEvent` model. |
 | **F7** Login + roles (RBAC) | `security.py`, `permissions.py`, `routers/auth.py`, `routers/users.py`, `LoginPage.jsx`, `TeamPage.jsx`. See below. |
+| **F10** Review log (US14, audit log only) | `AuditPage.jsx`, `services/audit.py`, `routers/audit.py`. See [Review log](#review-log-f10). |
 
-Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход** and **Команда** (admin only).
+Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход**, **Спринты**, **Журнал решений** (lead and admin) and **Команда** (admin only).
 
 ## Auth & roles (F7)
 
@@ -41,11 +43,13 @@ For a real deployment set `SEED_DEMO=false`, `JWT_SECRET`, `ADMIN_EMAIL` / `ADMI
 
 | Permission | member | lead | admin |
 | --- | :-: | :-: | :-: |
-| See meetings, drafts, tasks, team | ✓ | ✓ | ✓ |
+| See meetings, drafts, tasks, sprints, team | ✓ | ✓ | ✓ |
 | Create meetings, join calls, create tasks | ✓ | ✓ | ✓ |
 | Upload audio/transcript, reprocess, end call | own meetings | any | any |
-| Edit / move tasks | assigned to or created by them | any | any |
+| Edit / move tasks, add them to a sprint | assigned to or created by them | any | any |
+| Create / edit / delete sprints | — | ✓ | ✓ |
 | Approve / edit / reject AI drafts (F6) | — | ✓ | ✓ |
+| Read the review log (F10) | — | ✓ | ✓ |
 | Manage users, roles, passwords | — | — | ✓ |
 
 The table lives in one place: `backend/app/permissions.py`. Endpoints use `Depends(require("<permission>"))`; ownership checks sit next to the endpoint. The frontend hides controls using the permission list from `/api/auth/me`, but the API is what enforces it.
@@ -58,7 +62,38 @@ How sessions work:
 - 5 failed logins per IP+e-mail in 15 min → 429. Passwords: bcrypt (SHA-256 pre-hash, so >72-byte passwords are fully used).
 - An existing SQLite DB from before auth is migrated on startup (new columns are added; demo users get their e-mail/password).
 
-Deliberately *not* in this MVP (per A2/A4): sprints (F2), transcript-snippet traceability beyond the quote on the review card (F9), video/screen share (F11), speaker diarization (see limitations).
+## Sprints (F2)
+
+- A sprint has a name, a goal and dates (both ends inclusive). Its state — запланирован / идёт / завершён — follows
+  from the dates, nobody has to start or close it. Dates of two sprints cannot overlap (409).
+- A task joins a sprint through `PATCH /api/tasks/{id}` with `sprint_id` (`null` takes it out), so the task ownership
+  rules apply and the move is written to the task's history. Deleting a sprint keeps its tasks, without a sprint.
+- **Proposal by due date:** an unplanned task whose due date falls into the current or an upcoming sprint comes back
+  with `suggested_sprint_id`, shown as a «В «Спринт N»» button in the backlog, the task card and on **Спринты**.
+  It is a proposal only: a person clicks to accept. «Не указан» and vague wording («на следующей неделе») have no
+  calendar date and stay unplanned (`services/sprints.py`).
+- **Доска** opens on the running sprint (goal, dates, progress in the header); the selection is in the URL
+  (`/board?sprint=3`, `all`, `none`).
+
+## Review log (F10)
+
+Every edit, approval and rejection of an AI draft adds a row: who, when, old and new values, and the task an approval
+created. The row is saved in the same transaction as the decision; saving a draft without changes adds nothing.
+Entries keep a copy of the draft title, because «Пересоздать черновики» deletes pending drafts. `GET /api/audit` is
+read-only and needs `audit.read` (lead, admin). The log starts with this version: earlier decisions are not backfilled.
+Auto-approve, the other half of F10, stays postponed: human review is required.
+
+## Launch readiness (ST15)
+
+- **Backup and restore:** `python -m app.backup create-db | create-recordings | verify | restore`; on the server
+  `deploy/stand/backup.sh` runs it daily and before every deploy. Steps and the restore drill: `deploy/README.md`.
+- **Retention:** recordings are deleted `AUDIO_RETENTION_DAYS` (30) after the transcript was made, at startup and once a
+  day (`services/retention.py`). Transcripts, drafts and tasks stay. `0` keeps everything.
+- **Support contact:** `SUPPORT_CONTACT` is shown on the login page; it is public, like everything in `/api/health`.
+- **Site check:** a daily GitHub workflow checks that the site answers and its certificates are valid for 14 more days.
+- **Data protection:** checklist, privacy notice and consent form in `docs/DATA_PROTECTION.md`.
+
+Deliberately *not* implemented (per A2/A4/A12): auto-approve (F10), workload-based assignee suggestion (I7b), transcript-snippet traceability beyond the quote on the review card (F9), video/screen share (F11), speaker diarization (see limitations).
 
 ## Run it
 
@@ -103,6 +138,7 @@ Without LiveKit (empty `LIVEKIT_API_KEY`) the app still works end to end through
 
 ```bash
 cd backend && python -m pytest
+cd frontend && npm test          # plain-JS logic, Node's built-in runner
 ```
 
 ## How a recording becomes tasks
@@ -125,7 +161,7 @@ Everything the rest of the app needs is the `DraftGenerator` protocol in `backen
 
 | `DRAFTER` | What drafts the tasks |
 | --- | --- |
-| `placeholder` (default) | `RuleDrafter`: keyword/regex rules (ru + en): «давайте / надо / нужно», «пусть сделает <имя>», weekdays, «готово, когда …». Deterministic, no network |
+| `placeholder` (default) | `RuleDrafter`: keyword/regex rules (ru + en): «давайте / надо / нужно», «пусть сделает <имя>», weekdays, «готово, когда …». The rules live in `services/rules.py`, the edge cases they must pass in `tests/test_edge_cases.py`. Deterministic, no network |
 | `llm` | `LLMDrafter`: a small self-hosted model (Qwen via llama.cpp) behind an OpenAI-compatible API; falls back to the rules on any failure |
 | `none` | no drafts |
 
@@ -163,7 +199,10 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
 - Login throttling and the JWT secret fallback are per process. With several API workers set `JWT_SECRET` and move throttling to Redis.
 - No self-service sign-up or "forgot password" e-mail: an admin creates users and resets passwords.
 - Whisper runs in a FastAPI background task inside the API process — fine for one pilot team; move to a queue (RQ / Celery) if several long recordings run at once.
-- Due dates are free text ("пятница"), not calendar dates.
+- Due dates are entered as free text ("пятница", "12 ноября"). A calendar date is derived when the wording is exact; numeric forms like "12.11" are not recognised yet, so such tasks get no sprint proposal.
+- "В следующую пятницу" / "next Friday" is read as the Friday of the next calendar week and shown as «пятница на следующей неделе», because some people mean the coming one.
+- A teammate is recognised only if the account name is written in the language of the meeting: «Ерлан» in the transcript does not match an account called "Yerlan". Two active accounts with the same name are never assigned automatically.
+- Sprint state and "today" use UTC, so in Almaty a sprint starts and finishes at 05:00 local time.
 - Not verified in the sandbox this was written in (no network): `npm install`, the LiveKit/Egress round trip and the FastAPI test suite. The drafting logic was run directly and all frontend files pass a syntax check — expect to fix small things on first run, most likely in the LiveKit/Egress setup.
 
 ## Troubleshooting

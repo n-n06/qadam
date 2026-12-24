@@ -9,6 +9,7 @@ from .config import get_settings
 from .db import engine
 from .models import DraftTask, Meeting, Segment, Task, TaskEvent, User, utcnow
 from .security import hash_password
+from .services.rules import resolve_due_text
 
 log = logging.getLogger("qadam.seed")
 
@@ -97,6 +98,7 @@ def seed_demo() -> None:
                 acceptance_criteria=["Руководитель скачивает файл Excel.", "В файле есть дата, статус и исполнитель."],
                 assignee_id=aigerim.id,
                 due_text="пятница",
+                due_date=resolve_due_text("пятница", meeting.created_at.date()),
                 source_quote="Пусть сделает Айгерим, срок — пятница.",
                 reviewer_id=erlan.id,
             )

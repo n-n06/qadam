@@ -46,6 +46,7 @@ class Meeting(SQLModel, table=True):
     room_name: str = ""
     egress_id: Optional[str] = None
     audio_path: Optional[str] = None
+    transcribed_at: Optional[datetime] = None  # the audio is deleted some days after this, see services/retention.py
     duration_sec: Optional[int] = None
     summary: str = ""
     skipped_note: str = ""
@@ -81,6 +82,36 @@ class DraftTask(SQLModel, table=True):
     task_id: Optional[int] = None
 
 
+class DraftAudit(SQLModel, table=True):
+    """Who edited, approved or rejected an AI proposal, and what changed (US14). Rows are only ever added."""
+
+    __tablename__ = "draft_audit"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    # Not a foreign key: reprocessing a meeting deletes its pending drafts, the log has to outlive them.
+    # For the same reason the title is copied here.
+    draft_id: int
+    draft_title: str
+    meeting_id: int = Field(foreign_key="meetings.id")
+    task_id: Optional[int] = Field(default=None, foreign_key="tasks.id")  # the task an approval created
+    actor_id: int = Field(foreign_key="users.id")
+    action: str  # edit | approve | reject
+    changes: list = Field(default_factory=list, sa_column=Column(JSON))  # [{"field", "old", "new"}]
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Sprint(SQLModel, table=True):
+    """A planning period (F2). Sprints never overlap, so a date belongs to at most one of them."""
+
+    __tablename__ = "sprints"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    goal: str = ""
+    start_date: date
+    end_date: date  # inclusive
+    created_by_id: Optional[int] = Field(default=None, foreign_key="users.id")
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class Task(SQLModel, table=True):
     """Backlog / board task. Only created by an approved draft or by hand."""
 
@@ -94,6 +125,7 @@ class Task(SQLModel, table=True):
     due_text: Optional[str] = None
     due_date: Optional[date] = None
     status: str = "todo"  # todo | in_progress | done
+    sprint_id: Optional[int] = Field(default=None, foreign_key="sprints.id", index=True)  # None = unplanned
     origin_meeting_id: Optional[int] = Field(default=None, foreign_key="meetings.id")
     origin_quote: str = ""
     created_by_id: Optional[int] = Field(default=None, foreign_key="users.id")

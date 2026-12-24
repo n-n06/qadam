@@ -66,6 +66,7 @@ def task(title, assignee=None, due=None, criteria=(), line=1):
         ("Ерлану", "Передадим Ерлану.", "Ерлан"),  # model may answer in another case
         ("Марат", "Пусть сделает Марат.", None),  # not a teammate
         ("Алия", "Пусть сделает Айгерим.", None),  # a teammate, but not named in the fragment
+        ("Алия", "Пусть сделает Алибек.", None),  # a stranger with a similar name
         (None, "Пусть сделает Айгерим.", None),
     ],
 )
@@ -81,6 +82,7 @@ def test_assignee_must_be_a_teammate_named_in_the_fragment(said, text, expected)
         ("завтра", "Сделаем в пятницу.", (None, None)),  # a date nobody said
         ("15 ноября", "Сдать до 15 ноября.", ("15 ноября", date(2026, 11, 15))),  # said verbatim, dated by rules
         ("16 ноября", "Сдать до 15 ноября.", (None, None)),
+        ("пятница", "С прошлой пятницы не работает логин.", (None, None)),  # said, but not a deadline
         (None, "Срок — пятница.", (None, None)),
     ],
 )

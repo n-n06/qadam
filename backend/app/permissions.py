@@ -19,12 +19,15 @@ _MEMBER = {
     "drafts.read",
     "tasks.read",
     "tasks.create",
-    "tasks.update_own",  # tasks assigned to you or created by you
+    "tasks.update_own",  # tasks assigned to you or created by you (including which sprint they are in)
+    "sprints.read",
 }
 _LEAD = _MEMBER | {
     "meetings.manage",  # same as above, for any meeting
     "drafts.review",  # edit / approve / reject AI drafts (F6)
+    "audit.read",  # the log of those decisions (US14)
     "tasks.update",  # any task
+    "sprints.manage",  # create, edit, delete sprints
 }
 _ADMIN = _LEAD | {
     "users.manage",  # create users, change roles, deactivate, reset passwords

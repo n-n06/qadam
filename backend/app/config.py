@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     recordings_dir: str = "./data/recordings"
     cors_origins: str = "http://localhost:5173"
     seed_demo: bool = True
+    audio_retention_days: int = 30  # recordings are deleted this long after the transcript was made; 0 = never
+    support_contact: str = ""  # who to ask for help, shown on the login page (public)
 
     # speech-to-text (faster-whisper)
     whisper_model: str = "small"  # tiny | base | small | medium | large-v3

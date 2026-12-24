@@ -57,6 +57,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-qadam-demo}
       CORS_ORIGINS: http://localhost:5173
+      SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
+      AUDIO_RETENTION_DAYS: ${AUDIO_RETENTION_DAYS:-30}
     volumes:
       - ./data/recordings:/data/recordings      # ... and are read here
       - qadam-db:/data

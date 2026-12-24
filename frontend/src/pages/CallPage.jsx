@@ -258,6 +258,12 @@ function StartCall() {
             {can("meetings.create") ? (
               <Stack>
                 <TextInput label="Название" value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
+                <Text size="sm" c="dimmed">
+                  Звонок записывается. Начинайте, когда каждый участник дал письменное согласие на запись.
+                  {health?.audio_retention_days
+                    ? ` Аудио удаляется через ${health.audio_retention_days} дн. после расшифровки, текст и задачи остаются.`
+                    : ""}
+                </Text>
                 <Group>
                   <Button leftSection={<IconPhoneCall size={16} />} loading={busy} disabled={!title.trim() || !health?.livekit} onClick={() => create("call")}>
                     Начать звонок

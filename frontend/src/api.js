@@ -122,4 +122,11 @@ export const api = {
   task: (id) => request(`/tasks/${id}`),
   createTask: (body) => request("/tasks", { method: "POST", body }),
   updateTask: (id, patch) => request(`/tasks/${id}`, { method: "PATCH", body: patch }),
+
+  sprints: () => request("/sprints"),
+  createSprint: (body) => request("/sprints", { method: "POST", body }),
+  updateSprint: (id, patch) => request(`/sprints/${id}`, { method: "PATCH", body: patch }),
+  deleteSprint: (id) => request(`/sprints/${id}`, { method: "DELETE" }),
+
+  audit: () => request("/audit"),
 };

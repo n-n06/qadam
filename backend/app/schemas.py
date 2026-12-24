@@ -1,11 +1,13 @@
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, computed_field
 
+from .models import utcnow
 from .permissions import Role
 
 TaskStatus = Literal["todo", "in_progress", "done"]
+SprintState = Literal["planned", "active", "finished"]
 
 
 # ------------------------------------------------------------------ auth / users
@@ -95,6 +97,26 @@ class DraftPatch(BaseModel):
     due_date: Optional[date] = None
 
 
+class AuditChange(BaseModel):
+    field: str
+    old: Any = None
+    new: Any = None
+
+
+class AuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    action: Literal["edit", "approve", "reject"]
+    actor_id: int
+    created_at: datetime
+    draft_id: int
+    draft_title: str
+    meeting_id: int
+    meeting_title: str = ""
+    task_id: Optional[int]
+    changes: list[AuditChange]
+
+
 class MeetingCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
@@ -124,11 +146,49 @@ class TranscriptIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+# ------------------------------------------------------------------ sprints
+SprintName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+SprintGoal = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+
+
+class SprintCreate(BaseModel):
+    name: SprintName
+    goal: SprintGoal = ""
+    start_date: date
+    end_date: date
+
+
+class SprintPatch(BaseModel):
+    name: Optional[SprintName] = None
+    goal: Optional[SprintGoal] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+
+
+class SprintOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    goal: str
+    start_date: date
+    end_date: date
+
+    @computed_field
+    @property
+    def state(self) -> SprintState:
+        today = utcnow().date()
+        if today < self.start_date:
+            return "planned"
+        return "active" if today <= self.end_date else "finished"
+
+
+# ------------------------------------------------------------------ tasks
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     description: str = ""
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
+    sprint_id: Optional[int] = None
 
 
 class TaskPatch(BaseModel):
@@ -137,6 +197,7 @@ class TaskPatch(BaseModel):
     status: Optional[TaskStatus] = None
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
+    sprint_id: Optional[int] = None  # null = take the task out of its sprint
 
 
 class EventOut(BaseModel):
@@ -164,6 +225,11 @@ class TaskOut(BaseModel):
     created_at: datetime
     origin_meeting_title: Optional[str] = None
     origin_meeting_date: Optional[datetime] = None
+    sprint_id: Optional[int] = None
+    sprint_name: Optional[str] = None
+    # Only a proposal (services/sprints.py): the task joins the sprint when a person accepts it.
+    suggested_sprint_id: Optional[int] = None
+    suggested_sprint_name: Optional[str] = None
 
     @computed_field
     @property

@@ -1,7 +1,7 @@
 """NLP step: transcript -> draft tasks.
 
 This module defines the contract the rest of the app depends on (`DraftGenerator`), the deterministic
-`RuleDrafter` (regex, ru + en) and the text helpers both drafters share. `get_drafter()` picks one by the
+`RuleDrafter` (ru + en), which applies the wording rules of rules.py. `get_drafter()` picks a drafter by the
 DRAFTER setting: `placeholder` (rules), `llm` (self-hosted model, see llm_drafting.py) or `none`.
 
 Contract rules (A2, F5):
@@ -10,10 +10,29 @@ Contract rules (A2, F5):
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from typing import Optional, Protocol, Sequence
+
+from .rules import (
+    ATTR,
+    DONE_WHEN,
+    HEDGE,
+    OWNER,
+    PROPOSE,
+    STORY,
+    TOPIC,
+    capitalize,
+    find_owner,
+    find_person,
+    parse_due,
+    proposed_owner,
+    proposes_own_task,
+    says_what_to_do,
+    split_sentences,
+    task_due,
+    task_title,
+)
 
 
 @dataclass
@@ -52,83 +71,6 @@ class NoopDrafter:
         return DraftingResult()
 
 
-# ---------------------------------------------------------------- placeholder (regex, ru + en)
-_PROPOSE = re.compile(r"\b(давайте|надо|нужно|необходимо|добавим|сделаем|let\x27s|we need to|we should)\b", re.I)
-_OWNER = re.compile(r"\b(сделает|возьмёт|возьмет|займётся|займется|пусть|поручим|назначим|will do|will take)\b", re.I)
-_HEDGE = re.compile(r"когда-нибудь|без решения|потом решим|someday|maybe|not decided", re.I)
-_DONE_WHEN = re.compile(r"^(?:готово|done|принято)[,:]?\s*(?:когда|when)\s+(.*)$", re.I)
-_TOPIC = re.compile(r"\b(?:про|about)\s+(.+?)[.!?]*$", re.I)
-_MONTHS = {"января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6, "июля": 7,
-           "августа": 8, "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12}
-_DUE = re.compile(
-    r"\b(\d{1,2}\s+(?:" + "|".join(_MONTHS) + r")|сегодня|завтра|послезавтра|понедельник\w*|вторник\w*|сред[уаыой]\w*|четверг\w*|пятниц\w*|суббот\w*"
-    r"|воскресень\w*|на следующей неделе|до конца (?:недели|месяца)|today|tomorrow|next week"
-    r"|(?:next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b",
-    re.I,
-)
-# (stem regex, canonical nominative, weekday index Mon=0). Handles cases: в пятницу, к пятнице, до пятницы...
-_WEEKDAYS = [
-    (r"^понедельник", "понедельник", 0), (r"^вторник", "вторник", 1), (r"^сред", "среда", 2),
-    (r"^четверг", "четверг", 3), (r"^пятниц", "пятница", 4), (r"^суббот", "суббота", 5), (r"^воскресень", "воскресенье", 6),
-    (r"^monday", "monday", 0), (r"^tuesday", "tuesday", 1), (r"^wednesday", "wednesday", 2),
-    (r"^thursday", "thursday", 3), (r"^friday", "friday", 4), (r"^saturday", "saturday", 5), (r"^sunday", "sunday", 6),
-]
-
-
-def normalise_due(raw: str, today: Optional[date] = None) -> tuple[str, Optional[date]]:
-    """'в пятницу' -> ('пятница', next Friday). Vague phrases keep their text and get no date (never guess)."""
-    word = raw.lower().strip()
-    today = today or date.today()
-    m = re.match(r"^(\d{1,2})\s+(\w+)$", word)
-    if m and m.group(2) in _MONTHS:  # "12 ноября": this year, or next year if that day has already passed
-        try:
-            d = date(today.year, _MONTHS[m.group(2)], int(m.group(1)))
-        except ValueError:
-            return word, None
-        return word, d if d >= today else d.replace(year=today.year + 1)
-    if word in ("сегодня", "today"):
-        return word, today
-    if word in ("завтра", "tomorrow"):
-        return word, today + timedelta(days=1)
-    if word == "послезавтра":
-        return word, today + timedelta(days=2)
-    day = word.removeprefix("next ")  # "next friday" is a weekday, "next week" stays vague
-    for stem, canonical, idx in _WEEKDAYS:
-        if re.match(stem, day):
-            ahead = (idx - today.weekday()) % 7 or 7  # a weekday named today means next week
-            return canonical, today + timedelta(days=ahead)
-    return word, None
-
-
-def parse_due(text: str, today: Optional[date] = None) -> Optional[tuple[str, Optional[date]]]:
-    """The first due wording in `text`, normalised: 'сделать к пятнице' -> ('пятница', date). None if there is none."""
-    m = _DUE.search(text or "")
-    return normalise_due(m.group(1), today) if m else None
-
-
-def all_dues(text: str, today: Optional[date] = None) -> list[tuple[str, Optional[date]]]:
-    """Every due wording in `text`, normalised."""
-    return [normalise_due(m.group(1), today) for m in _DUE.finditer(text or "")]
-
-
-def resolve_due_text(text: str, today: Optional[date] = None) -> Optional[date]:
-    """Used when a reviewer edits the free-text due field: recompute the date, or None if not parseable."""
-    due = parse_due(text, today)
-    return due[1] if due else None
-
-
-def is_hedge(sentence: str) -> bool:
-    """'когда-нибудь', 'потом решим': discussed, not decided -> never a task."""
-    return bool(_HEDGE.search(sentence))
-
-
-def is_action_cue(sentence: str, people: Sequence[str]) -> bool:
-    """Loose pre-filter: the sentence proposes, assigns, names a deadline or a teammate."""
-    return bool(
-        _PROPOSE.search(sentence) or _OWNER.search(sentence) or _DUE.search(sentence) or find_person(sentence, people)
-    )
-
-
 def summarize(drafts: Sequence[DraftProposal]) -> str:
     if not drafts:
         return ""
@@ -141,40 +83,7 @@ def summarize(drafts: Sequence[DraftProposal]) -> str:
     return f"Предложено задач: {len(drafts)}. " + "; ".join(parts) + "."
 
 
-_STORY = re.compile(r"^(?:СТ|ST)[-\s]?(\d+)\s*[,–—:\-]\s*(.+)$", re.I)
-_ATTR = re.compile(r"^(исполнитель|дедлайн|срок|оценка|user story)\s*[–—:\-]\s*(.+)$", re.I)
-
-
-def capitalize(s: str) -> str:
-    return s[:1].upper() + s[1:]
-
-
-def split_sentences(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
-
-
-def _title(sentence: str) -> str:
-    t = re.sub(r"\bв этот спринт\b", "", sentence, flags=re.I)
-    t = re.sub(r"\s{2,}", " ", t).strip()
-    t = re.sub(r"^(?:и|а|ну|тогда)\s+", "", t, flags=re.I)
-    t = re.sub(r"^(?:давайте|надо|нужно|необходимо|let\x27s|we need to|we should)\s+", "", t, flags=re.I)
-    return capitalize(t.strip(" .!?,;—-"))
-
-
-def name_pattern(name: str) -> re.Pattern:
-    """Matches a name in any Russian case: Ерлан / Ерлана / Ерлану / Ерланом; Алия / Алии / Алию / Алией."""
-    stem = name[:-1] if name[-1].lower() in "аяйь" and len(name) > 3 else name
-    return re.compile(r"(?<![\w])" + re.escape(stem) + r"[а-яёәғқңөұүһіa-z]{0,3}(?![\w])", re.I)
-
-
-def find_person(sentence: str, people: Sequence[str]) -> Optional[str]:
-    """Only a person who is actually named in the sentence and is in `known_people`; otherwise None (F5 AC2)."""
-    best: tuple[int, str] | None = None
-    for name in people:
-        m = name_pattern(name).search(sentence)
-        if m and (best is None or m.start() < best[0]):
-            best = (m.start(), name)
-    return best[1] if best else None
+OWNER_WINDOW = 3  # sentences: "пусть сделает X" said later than that is about something else
 
 
 class RuleDrafter:
@@ -186,28 +95,29 @@ class RuleDrafter:
         result = DraftingResult()
         current: Optional[DraftProposal] = None
         structured = False  # current draft came from the "СТ-N – ..." dictation format
+        position = said_at = 0  # number of this sentence, and of the last one about the current task
 
-        def apply_attrs(draft: DraftProposal, sentence: str) -> None:
-            person = find_person(sentence, known_people)
-            due = parse_due(sentence, today)
-            if person:
-                draft.assignee_name = person
-                draft.source_quote = sentence
+        def attach(draft: DraftProposal, sentence: str, owner: Optional[str]) -> None:
+            due = task_due(sentence, today)
+            if owner:
+                draft.assignee_name = owner
             if due:
                 draft.due_text, draft.due_date = due
+            if owner or due:
                 draft.source_quote = sentence
 
         for seg in segments:
             collecting_criteria = False
             for sent in split_sentences(seg.text):
-                story = _STORY.match(sent)
+                position += 1
+                story = STORY.match(sent)
                 if story:  # dictation format "СТ-16, выделение правил в модуль" starts a task
                     current = DraftProposal(title=capitalize(story.group(2).strip(" .,;")), source_quote=sent)
                     structured, collecting_criteria = True, False
                     result.drafts.append(current)
                     continue
                 if current and structured:
-                    attr = _ATTR.match(sent)
+                    attr = ATTR.match(sent)
                     if attr:
                         key, val = attr.group(1).lower(), attr.group(2).strip(" .,;")
                         if key == "исполнитель":
@@ -224,27 +134,34 @@ class RuleDrafter:
                     else:  # continuation of the title / extra context of the same task
                         current.description += sent + " "
                     continue
-                if _HEDGE.search(sent):
-                    topic = _TOPIC.search(sent)
+                if HEDGE.search(sent):
+                    topic = TOPIC.search(sent)
                     if topic:
                         result.skipped.append(topic.group(1).strip())
                     current, collecting_criteria = None, False
                     continue
-                done_when = _DONE_WHEN.match(sent)
+                done_when = DONE_WHEN.match(sent)
                 if done_when and current:
                     current.acceptance_criteria.append(capitalize(done_when.group(1).strip()))
-                    collecting_criteria = True
+                    collecting_criteria, said_at = True, position
                     continue
                 if collecting_criteria and current:
                     current.acceptance_criteria.append(capitalize(sent))
+                    said_at = position
                     continue
-                if _PROPOSE.search(sent) and not _OWNER.search(sent):
+                assigns = OWNER.search(sent)
+                if PROPOSE.search(sent) and (not assigns or proposes_own_task(sent, known_people)):
                     structured = False
-                    current = DraftProposal(title=_title(sent), description=sent, source_quote=sent)
-                    apply_attrs(current, sent)
+                    current = DraftProposal(title=task_title(sent), description=sent, source_quote=sent)
+                    owner_of = find_owner if assigns else proposed_owner
+                    attach(current, sent, owner_of(sent, known_people))
                     result.drafts.append(current)
-                elif _OWNER.search(sent) and current:
-                    apply_attrs(current, sent)
+                    said_at = position
+                elif assigns and current and position - said_at <= OWNER_WINDOW:
+                    if current.assignee_name and says_what_to_do(sent, known_people):
+                        continue  # the task has its owner, this one is given other work ("тестирование возьмёт Алия")
+                    attach(current, sent, find_owner(sent, known_people))
+                    said_at = position
 
         for d in result.drafts:
             d.description = d.description.strip()

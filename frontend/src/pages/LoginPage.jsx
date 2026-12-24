@@ -17,9 +17,11 @@ import {
 import { IconAt, IconChecklist, IconLock, IconMicrophone, IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../api.js";
 import { Banner } from "../components/ui.jsx";
 import { useAuth } from "../context.jsx";
 import { ROLE_LABEL } from "../format.js";
+import { useLoad } from "../hooks.js";
 import { ROLE_COLOR } from "../theme.js";
 
 // Seeded by the backend when SEED_DEMO=true (password = DEMO_PASSWORD). Shown in dev builds only.
@@ -43,6 +45,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { data: health } = useLoad(api.health, []);
 
   const from = location.state?.from?.pathname || "/meetings";
   if (user) return <Navigate to={from} replace />;
@@ -121,6 +124,10 @@ export default function LoginPage() {
               <Button type="submit" size="md" loading={busy} fullWidth mt="xs">Войти</Button>
             </Stack>
           </form>
+
+          <Text size="sm" c="dimmed" mt="lg">
+            Не получается войти? {health?.support ? `Напишите: ${health.support}` : "Обратитесь к администратору вашей команды."}
+          </Text>
 
           {import.meta.env.DEV ? (
             <Paper withBorder p="md" mt="xl" radius="md">
