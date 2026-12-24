@@ -7,19 +7,26 @@ import { useMe } from "../context.jsx";
 import { dateTime, dayMonth, TASK_STATUS } from "../format.js";
 import { useLoad } from "../hooks.js";
 import { canEditTask } from "../permissions.js";
+import { plannableSprints } from "../sprints.js";
+import { SprintSuggestion } from "./sprints.jsx";
 import { Banner, UserAvatar } from "./ui.jsx";
 
 const NONE = "none";
 const STATUS_OPTIONS = Object.entries(TASK_STATUS).map(([value, label]) => ({ value, label }));
 
-/** Task detail with editable status / assignee / due date and the activity history (F3). */
+/** Task detail with editable status / assignee / due date / sprint and the activity history (F3). */
 export default function TaskModal({ taskId, onClose, onChanged }) {
   const { me, can, activeUsers, byId } = useMe();
   const { data: task, error, reload } = useLoad(() => api.task(taskId), [taskId]);
+  const { data: sprints } = useLoad(api.sprints, []);
   const [saveError, setSaveError] = useState(null);
 
   const editable = task ? canEditTask(me, can, task) : false;
   const people = [{ value: NONE, label: "Не указан" }, ...activeUsers.map((u) => ({ value: String(u.id), label: u.name }))];
+  const sprintOptions = [
+    { value: NONE, label: "Без спринта" },
+    ...plannableSprints(sprints ?? [], task?.sprint_id).map((s) => ({ value: String(s.id), label: s.name })),
+  ];
 
   const save = async (patch) => {
     try {
@@ -56,7 +63,7 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
             </Banner>
           ) : null}
 
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select
               label="Статус"
               data={STATUS_OPTIONS}
@@ -82,7 +89,21 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
               disabled={!editable}
               onBlur={(e) => e.currentTarget.value.trim() !== (task.due_text ?? "") && save({ due_text: e.currentTarget.value })}
             />
+            <Select
+              label="Спринт"
+              data={sprintOptions}
+              value={task.sprint_id ? String(task.sprint_id) : NONE}
+              onChange={(v) => save({ sprint_id: v && v !== NONE ? Number(v) : null })}
+              allowDeselect={false}
+              disabled={!editable}
+            />
           </SimpleGrid>
+          {editable && task.suggested_sprint_id ? (
+            <Group gap="xs">
+              <Text size="sm" c="dimmed">Подходит по сроку:</Text>
+              <SprintSuggestion task={task} onAccept={() => save({ sprint_id: task.suggested_sprint_id })} />
+            </Group>
+          ) : null}
 
           {task.acceptance_criteria.length ? (
             <div>

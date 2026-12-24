@@ -81,6 +81,19 @@ class DraftTask(SQLModel, table=True):
     task_id: Optional[int] = None
 
 
+class Sprint(SQLModel, table=True):
+    """A planning period (F2). Sprints never overlap, so a date belongs to at most one of them."""
+
+    __tablename__ = "sprints"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str
+    goal: str = ""
+    start_date: date
+    end_date: date  # inclusive
+    created_by_id: Optional[int] = Field(default=None, foreign_key="users.id")
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class Task(SQLModel, table=True):
     """Backlog / board task. Only created by an approved draft or by hand."""
 
@@ -94,6 +107,7 @@ class Task(SQLModel, table=True):
     due_text: Optional[str] = None
     due_date: Optional[date] = None
     status: str = "todo"  # todo | in_progress | done
+    sprint_id: Optional[int] = Field(default=None, foreign_key="sprints.id", index=True)  # None = unplanned
     origin_meeting_id: Optional[int] = Field(default=None, foreign_key="meetings.id")
     origin_quote: str = ""
     created_by_id: Optional[int] = Field(default=None, foreign_key="users.id")

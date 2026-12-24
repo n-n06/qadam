@@ -11,6 +11,10 @@ import { useLoad } from "../hooks.js";
 
 const NONE = "none";
 
+const approvedMessage = (task) =>
+  `Задача ${task.key} добавлена в бэклог.` +
+  (task.suggested_sprint_name ? ` По сроку подходит «${task.suggested_sprint_name}».` : "");
+
 function EditForm({ draft, onSave, onCancel, busy }) {
   const { activeUsers } = useMe();
   const [f, setF] = useState({
@@ -155,7 +159,7 @@ function DraftCard({ draft, onDecided }) {
                 leftSection={<IconCheck size={16} />}
                 loading={busy === "approve"}
                 disabled={Boolean(busy)}
-                onClick={() => act("approve", () => api.approveDraft(draft.id), (t) => `Задача ${t.key} добавлена в бэклог`)}
+                onClick={() => act("approve", () => api.approveDraft(draft.id), approvedMessage)}
               >
                 Принять
               </Button>

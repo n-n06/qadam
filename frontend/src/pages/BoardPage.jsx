@@ -3,18 +3,25 @@ import { IconMicrophone } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../api.js";
 import { useMe } from "../context.jsx";
+import { SprintSelect, SprintSummary, useSprintFilter } from "../components/sprints.jsx";
 import { Banner, Page, UserAvatar } from "../components/ui.jsx";
 import TaskModal from "../components/TaskModal.jsx";
 import { parseDate, TASK_STATUS } from "../format.js";
 import { useLoad } from "../hooks.js";
 import { canEditTask } from "../permissions.js";
+import { activeSprint, ALL, filterBySprint } from "../sprints.js";
 import { TASK_STATUS_COLOR } from "../theme.js";
 
 const DAY = 24 * 3600 * 1000;
 
+/** The board opens on the running sprint; without one it shows every task, as before sprints existed. */
+const currentSprint = (sprints) => String(activeSprint(sprints)?.id ?? ALL);
+
 export default function BoardPage() {
   const { me, can, byId } = useMe();
   const { data: tasks, error, reload } = useLoad(api.tasks, []);
+  const filter = useSprintFilter(currentSprint);
+  const shown = tasks && filter.selected ? filterBySprint(tasks, filter.selected) : [];
   const [open, setOpen] = useState(null);
   const [over, setOver] = useState(null);
   const [moveError, setMoveError] = useState(null);
@@ -33,12 +40,27 @@ export default function BoardPage() {
   };
 
   return (
-    <Page title="Доска" sub="Перетащите карточку в другую колонку или откройте её">
+    <Page
+      title="Доска"
+      sub="Перетащите карточку в другую колонку или откройте её"
+      actions={<SprintSelect filter={filter} />}
+    >
       {error ? <Banner kind="error">{error.message}</Banner> : null}
+      {filter.error ? <Banner kind="error">{filter.error.message}</Banner> : null}
       {moveError ? <Banner kind="error">{moveError}</Banner> : null}
+      {filter.sprint ? (
+        <Card padding="md">
+          <SprintSummary sprint={filter.sprint} tasks={shown} />
+        </Card>
+      ) : null}
+      {filter.sprint && tasks && !shown.length ? (
+        <Banner kind="info">
+          В этом спринте пока нет задач. Добавьте их в бэклоге или в карточке задачи, либо выберите «Все задачи».
+        </Banner>
+      ) : null}
       <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md">
         {Object.entries(TASK_STATUS).map(([status, label]) => {
-          const items = (tasks ?? []).filter((t) => t.status === status);
+          const items = shown.filter((t) => t.status === status);
           return (
             <Paper
               key={status}

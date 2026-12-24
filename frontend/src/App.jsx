@@ -9,6 +9,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 import MeetingPage from "./pages/MeetingPage.jsx";
 import MeetingsPage from "./pages/MeetingsPage.jsx";
 import ReviewPage from "./pages/ReviewPage.jsx";
+import SprintsPage from "./pages/SprintsPage.jsx";
 import TeamPage from "./pages/TeamPage.jsx";
 
 function RequireAuth({ children }) {
@@ -42,6 +43,7 @@ function AppRoutes() {
         <Route path="meetings/:id" element={<MeetingPage />} />
         <Route path="review" element={<ReviewPage />} />
         <Route path="backlog" element={<BacklogPage />} />
+        <Route path="sprints" element={<SprintsPage />} />
         <Route path="board" element={<BoardPage />} />
         <Route path="team" element={<RequirePermission permission="users.manage"><TeamPage /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/meetings" replace />} />

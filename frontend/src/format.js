@@ -14,9 +14,15 @@ export const dayMonth = (s) =>
 export const dateTime = (s) =>
   parseDate(s)?.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) ?? "";
 
+// A calendar date ("2026-11-30") has no time zone: read it as local midnight so the day never shifts.
+export const calendarDay = (s) =>
+  s ? new Date(`${s}T00:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "";
+
 export const initials = (name) => (name || "?").slice(0, 2).toUpperCase();
 
 export const TASK_STATUS = { todo: "К выполнению", in_progress: "В работе", done: "Готово" };
+
+export const SPRINT_STATE = { planned: "Запланирован", active: "Идёт", finished: "Завершён" };
 
 export const MEETING_STATUS = {
   scheduled: "Не начата",

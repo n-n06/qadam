@@ -3,11 +3,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, func, select
 
 from ..db import get_session
-from ..models import Task, TaskEvent, User
+from ..models import Sprint, Task, TaskEvent, User, utcnow
 from ..permissions import has_permission
 from ..schemas import EventOut, TaskCreate, TaskDetail, TaskOut, TaskPatch
 from ..security import require
 from ..serializers import task_out
+from ..services.drafting import resolve_due_text
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -40,6 +41,16 @@ def _check_user(session: Session, user_id) -> None:
         raise HTTPException(422, "Исполнитель не найден")
 
 
+def _check_sprint(session: Session, sprint_id) -> None:
+    if sprint_id is not None and not session.get(Sprint, sprint_id):
+        raise HTTPException(422, "Спринт не найден")
+
+
+def _sprint_name(session: Session, sprint_id) -> str:
+    sprint = session.get(Sprint, sprint_id) if sprint_id else None
+    return f"«{sprint.name}»" if sprint else "без спринта"
+
+
 @router.get("", response_model=list[TaskOut])
 def list_tasks(session: Session = Depends(get_session), _: User = Depends(require("tasks.read"))):
     tasks = session.exec(select(Task).order_by(Task.number.desc())).all()
@@ -50,13 +61,17 @@ def list_tasks(session: Session = Depends(get_session), _: User = Depends(requir
 def create_task(body: TaskCreate, session: Session = Depends(get_session), user: User = Depends(require("tasks.create"))):
     """Manual creation - the pilot fallback when the AI pipeline is unavailable."""
     _check_user(session, body.assignee_id)
+    _check_sprint(session, body.sprint_id)
     number = (session.exec(select(func.max(Task.number))).one() or 0) + 1
+    due_text = (body.due_text or "").strip() or None
     task = Task(
         number=number,
         title=body.title.strip(),
         description=body.description.strip(),
         assignee_id=body.assignee_id,
-        due_text=(body.due_text or "").strip() or None,
+        due_text=due_text,
+        due_date=resolve_due_text(due_text, utcnow().date()),
+        sprint_id=body.sprint_id,
         created_by_id=user.id,
     )
     session.add(task)
@@ -99,6 +114,11 @@ def patch_task(
         if new_due != task.due_text:
             notes.append(f"Срок: {task.due_text or 'не указан'} → {new_due or 'не указан'}")
             task.due_text = new_due
+            task.due_date = resolve_due_text(new_due, utcnow().date())  # the old date no longer matches the wording
+    if "sprint_id" in data and data["sprint_id"] != task.sprint_id:
+        _check_sprint(session, data["sprint_id"])
+        notes.append(f"Спринт: {_sprint_name(session, task.sprint_id)} → {_sprint_name(session, data['sprint_id'])}")
+        task.sprint_id = data["sprint_id"]
     if data.get("title") and data["title"].strip() != task.title:
         notes.append("Название изменено")
         task.title = data["title"].strip()
