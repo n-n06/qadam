@@ -4,6 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 QADAM_DIR=$(mktemp -d); export QADAM_DIR
 trap 'rm -rf "$QADAM_DIR"' EXIT
+trap 'echo "::error::test.sh stopped at line $LINENO"' ERR   # "::error::" is shown on the pull request
 cp "$here/deploy.sh" "$here/backup.sh" "$QADAM_DIR"
 mkdir "$QADAM_DIR/bin"; export PATH="$QADAM_DIR/bin:$PATH"
 
@@ -34,9 +35,9 @@ start() {  # a server that runs CURRENT and has just received NEW
   echo "digitron-api:$OLD" >> "$QADAM_DIR/images"
 }
 deploy() { SSH_ORIGINAL_COMMAND="deploy $1" bash "$QADAM_DIR/deploy.sh"; }
-backup() { bash "$QADAM_DIR/backup.sh" "$@"; }
-refused() { if "$@"; then echo "FAIL: succeeded: $*" >&2; exit 1; fi; }
-check() { "$@" || { echo "FAIL: $*" >&2; exit 1; }; }
+backup() { bash "$QADAM_DIR/backup.sh"; }
+refused() { if "$@"; then echo "::error::should have failed: $*"; exit 1; fi; }
+check() { "$@" || { echo "::error::check failed: $*"; exit 1; }; }
 running() { grep -qx "IMAGE_TAG=$1" "$QADAM_DIR/.env"; }
 has_image() { grep -qx "$1" "$QADAM_DIR/images"; }
 copies() { find "$QADAM_DIR/backups" -name "$1" 2>/dev/null | wc -l; }

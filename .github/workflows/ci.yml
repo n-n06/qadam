@@ -54,5 +54,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck --severity=warning deploy/stand/deploy.sh deploy/stand/backup.sh deploy/stand/test.sh
+      - name: shellcheck
+        shell: bash
+        run: |
+          shellcheck --severity=warning -f gcc deploy/stand/deploy.sh deploy/stand/backup.sh deploy/stand/test.sh \
+            | sed "s/^/::error::/"
       - run: bash deploy/stand/test.sh
