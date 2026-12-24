@@ -83,6 +83,7 @@ def run_pipeline(meeting_id: int, transcribe: bool = True) -> None:
                         Segment(meeting_id=meeting_id, start_sec=seg.start_sec, speaker=seg.speaker, text=seg.text)
                     )
                 meeting.duration_sec = int(result.duration)
+                meeting.transcribed_at = utcnow()
                 session.commit()
                 if not result.segments:
                     raise ValueError("В записи не удалось распознать речь")

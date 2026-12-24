@@ -54,6 +54,8 @@ rules cannot date matches by containment ("до 1 апреля" ≈ "1 апре�
 
 ## Data sets
 * `eval/meetings/` — small, clean regression set, committed, gates CI.
+* `tests/test_edge_cases.py` — 43 single phrases for the assignee and the date (ST11), gate CI: nothing invented, at least
+  80 % of the named owners found. A phrase that went wrong in a real meeting belongs there first.
 * `eval/synthetic/` — committed hard cases written by hand: several tasks in a row, self-assignment, a discussion
   without decisions, recognition-style run-ons, English, Kazakh. Report only (the rule drafter is not expected to pass).
 * `eval/real/` — 12 real meetings (6 ru, 6 en, ~4 h of speech) from public YouTube recordings: municipal and regional

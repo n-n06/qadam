@@ -46,6 +46,7 @@ class Meeting(SQLModel, table=True):
     room_name: str = ""
     egress_id: Optional[str] = None
     audio_path: Optional[str] = None
+    transcribed_at: Optional[datetime] = None  # the audio is deleted some days after this, see services/retention.py
     duration_sec: Optional[int] = None
     summary: str = ""
     skipped_note: str = ""

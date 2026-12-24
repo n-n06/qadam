@@ -1,0 +1,31 @@
+name: Site check
+# A daily look at the live site from outside: does it answer, and are its certificates valid for 14 more days?
+# Caddy renews them 30 days ahead, so less than 14 means the renewal is broken (ST15, risk R2).
+# When it fails, GitHub e-mails whoever last changed the schedule below.
+on:
+  schedule:
+    - cron: "0 4 * * *"   # 09:00 in Almaty
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The site answers
+        run: curl -fsS --max-time 20 --retry 3 --retry-delay 15 --retry-connrefused https://qadam-kbtu.asia/api/health
+      - name: Certificates are valid for 14 more days
+        if: always()
+        shell: bash
+        run: |
+          failed=0
+          for host in qadam-kbtu.asia lk.qadam-kbtu.asia; do
+            echo "$host"
+            timeout 20 openssl s_client -connect "$host:443" -servername "$host" < /dev/null 2> /dev/null \
+              | openssl x509 -noout -enddate -checkend $((14 * 24 * 3600)) \
+              || { echo "::error::$host: no certificate, or it expires within 14 days"; failed=1; }
+          done
+          exit $failed

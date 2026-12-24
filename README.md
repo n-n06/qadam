@@ -83,6 +83,16 @@ Entries keep a copy of the draft title, because «Пересоздать чер�
 read-only and needs `audit.read` (lead, admin). The log starts with this version: earlier decisions are not backfilled.
 Auto-approve, the other half of F10, stays postponed: human review is required.
 
+## Launch readiness (ST15)
+
+- **Backup and restore:** `python -m app.backup create-db | create-recordings | verify | restore`; on the server
+  `deploy/stand/backup.sh` runs it daily and before every deploy. Steps and the restore drill: `deploy/README.md`.
+- **Retention:** recordings are deleted `AUDIO_RETENTION_DAYS` (30) after the transcript was made, at startup and once a
+  day (`services/retention.py`). Transcripts, drafts and tasks stay. `0` keeps everything.
+- **Support contact:** `SUPPORT_CONTACT` is shown on the login page; it is public, like everything in `/api/health`.
+- **Site check:** a daily GitHub workflow checks that the site answers and its certificates are valid for 14 more days.
+- **Data protection:** checklist, privacy notice and consent form in `docs/DATA_PROTECTION.md`.
+
 Deliberately *not* implemented (per A2/A4/A12): auto-approve (F10), workload-based assignee suggestion (I7b), transcript-snippet traceability beyond the quote on the review card (F9), video/screen share (F11), speaker diarization (see limitations).
 
 ## Run it
@@ -151,7 +161,7 @@ Everything the rest of the app needs is the `DraftGenerator` protocol in `backen
 
 | `DRAFTER` | What drafts the tasks |
 | --- | --- |
-| `placeholder` (default) | `RuleDrafter`: keyword/regex rules (ru + en): «давайте / надо / нужно», «пусть сделает <имя>», weekdays, «готово, когда …». Deterministic, no network |
+| `placeholder` (default) | `RuleDrafter`: keyword/regex rules (ru + en): «давайте / надо / нужно», «пусть сделает <имя>», weekdays, «готово, когда …». The rules live in `services/rules.py`, the edge cases they must pass in `tests/test_edge_cases.py`. Deterministic, no network |
 | `llm` | `LLMDrafter`: a small self-hosted model (Qwen via llama.cpp) behind an OpenAI-compatible API; falls back to the rules on any failure |
 | `none` | no drafts |
 
@@ -190,6 +200,8 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
 - No self-service sign-up or "forgot password" e-mail: an admin creates users and resets passwords.
 - Whisper runs in a FastAPI background task inside the API process — fine for one pilot team; move to a queue (RQ / Celery) if several long recordings run at once.
 - Due dates are entered as free text ("пятница", "12 ноября"). A calendar date is derived when the wording is exact; numeric forms like "12.11" are not recognised yet, so such tasks get no sprint proposal.
+- "В следующую пятницу" / "next Friday" is read as the Friday of the next calendar week and shown as «пятница на следующей неделе», because some people mean the coming one.
+- A teammate is recognised only if the account name is written in the language of the meeting: «Ерлан» in the transcript does not match an account called "Yerlan". Two active accounts with the same name are never assigned automatically.
 - Sprint state and "today" use UTC, so in Almaty a sprint starts and finishes at 05:00 local time.
 - Not verified in the sandbox this was written in (no network): `npm install`, the LiveKit/Egress round trip and the FastAPI test suite. The drafting logic was run directly and all frontend files pass a syntax check — expect to fix small things on first run, most likely in the LiveKit/Egress setup.
 
