@@ -5,7 +5,8 @@
     python -m app.backup verify < db.tgz                     # unpacks and checks an archive, touches nothing
     python -m app.backup restore < db.tgz                    # stop the app first
 
-On the server deploy/stand/backup.sh calls this every day; the steps are in deploy/README.md.
+The database part is for SQLite (local runs). Production runs Postgres: deploy/stand/backup.sh copies it with pg_dump
+and uses this module for the recordings only; the steps are in deploy/README.md.
 """
 from __future__ import annotations
 
@@ -33,11 +34,16 @@ class BackupError(RuntimeError):
     pass
 
 
-def _database() -> Path:
+def _sqlite_file() -> Optional[Path]:
     url = get_settings().database_url
-    if not url.startswith("sqlite:///"):
-        raise BackupError("only SQLite is supported, use the tools of your database server")
-    return Path(url.removeprefix("sqlite:///"))
+    return Path(url.removeprefix("sqlite:///")) if url.startswith("sqlite:///") else None
+
+
+def _database() -> Path:
+    path = _sqlite_file()
+    if path is None:
+        raise BackupError("the database is not SQLite: back it up with pg_dump (deploy/stand/backup.sh)")
+    return path
 
 
 def _recordings() -> Path:
@@ -116,7 +122,14 @@ def verify(archive: BinaryIO) -> dict[str, int]:
 
 def restore(archive: BinaryIO) -> dict[str, int]:
     """Replace the database and add the recordings. The live database is touched only after the new one passed the
-    check, and is kept next to it as `*.before-restore`."""
+    check, and is kept next to it as `*.before-restore`. On Postgres only recordings are restored here (the database:
+    pg_restore, deploy/README.md)."""
+    if _sqlite_file() is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            found = _unpack(archive, Path(tmp) / DB, _recordings())
+        if "users" in found:
+            raise BackupError("this is a SQLite database archive, the database is Postgres: nothing was restored")
+        return found
     live = _database()
     live.parent.mkdir(parents=True, exist_ok=True)
     incoming, previous = live.with_name(live.name + ".incoming"), live.with_name(live.name + ".before-restore")

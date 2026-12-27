@@ -224,15 +224,16 @@ def test_retyped_due_wording_of_a_task_moves_the_date_and_the_proposal(client):
 # ------------------------------------------------------------------ deployed databases
 def test_database_from_before_sprints_is_migrated_on_startup(client):
     """The live server already has a `tasks` table: init_db() must add the column and keep the rows."""
+    cascade = " CASCADE" if engine.dialect.name == "postgresql" else ""  # Postgres: other tables' foreign keys go too
     with engine.begin() as conn:
-        conn.execute(text("DROP TABLE tasks"))
-        conn.execute(text("DROP TABLE sprints"))
+        conn.execute(text(f"DROP TABLE tasks{cascade}"))
+        conn.execute(text(f"DROP TABLE sprints{cascade}"))
         conn.execute(
             text(
                 "CREATE TABLE tasks (id INTEGER PRIMARY KEY, number INTEGER NOT NULL, title VARCHAR NOT NULL, "
                 "description VARCHAR NOT NULL, acceptance_criteria JSON, assignee_id INTEGER, due_text VARCHAR, "
                 "due_date DATE, status VARCHAR NOT NULL, origin_meeting_id INTEGER, origin_quote VARCHAR NOT NULL, "
-                "created_by_id INTEGER, created_at DATETIME NOT NULL)"
+                "created_by_id INTEGER, created_at TIMESTAMP NOT NULL)"
             )
         )
         conn.execute(

@@ -1,7 +1,9 @@
 # Production: https://$DOMAIN (app + /api) and wss://lk.$DOMAIN (LiveKit), certificates by Caddy.
-# Usage: cp deploy/.env.prod.example .env && edit && docker compose -f docker-compose.prod.yml up -d --build
+# First start: cp deploy/.env.prod.example .env && edit && docker compose -f docker-compose.prod.yml up -d --build
+# Updates: CD (.github/workflows/deploy.yml) loads images built on the runner and switches IMAGE_TAG in .env.
 services:
   web:
+    image: qadam-web:${IMAGE_TAG:-local}
     build:
       context: .
       dockerfile: deploy/Dockerfile.web
@@ -15,6 +17,22 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on: [backend, livekit]
+
+  # Not published: only the backend (and backup.sh, through `exec`) reach it.
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: qadam
+      POSTGRES_DB: qadam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qadam -d qadam"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   redis:
     image: redis:7-alpine
@@ -46,7 +64,8 @@ services:
   egress:
     image: livekit/egress:latest
     restart: unless-stopped
-    user: root
+    # no `user: root`: the entrypoint starts pulseaudio, which refuses to run as root. ./data/recordings must be
+    # writable for the image's `egress` user (deploy/README.md, step 3: chmod 777).
     environment:
       EGRESS_CONFIG_BODY: |
         api_key: ${LIVEKIT_API_KEY}
@@ -55,6 +74,11 @@ services:
         redis:
           address: redis:6379
         health_port: 8080
+        # Audio-only recording on a 4 vCPU server shared with Whisper and Qwen: the default budget assumes video
+        # and makes Egress refuse to start a recording when the CPU is busy.
+        cpu_cost:
+          max_cpu_utilization: 0.9
+          audio_room_composite_cpu_cost: 0.5
     cap_add:
       - SYS_ADMIN
     volumes:
@@ -62,19 +86,25 @@ services:
     depends_on: [livekit, redis]
 
   backend:
+    image: qadam-backend:${IMAGE_TAG:-local}
     build: ./backend
     restart: unless-stopped
     user: root
-    expose:
-      - "8000"                       # reachable only through Caddy
+    ports:
+      - "127.0.0.1:8000:8000"        # loopback only, for deploy.sh's health check; the internet goes through Caddy
     environment:
       LIVEKIT_URL: wss://lk.${DOMAIN}
       LIVEKIT_API_URL: http://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      DATABASE_URL: postgresql+psycopg://qadam:${POSTGRES_PASSWORD}@postgres:5432/qadam
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-}
-      DRAFTER: ${DRAFTER:-placeholder}
+      DRAFTER: ${DRAFTER:-llm}       # llm = Qwen below (falls back to the rules if it is down); placeholder = rules only
+      LLM_BASE_URL: http://llm:8080/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen}  # llama-server ignores it
+      LLM_MODE: ${LLM_MODE:-extract}
+      LLM_TIMEOUT_SEC: ${LLM_TIMEOUT_SEC:-120}
       JWT_SECRET: ${JWT_SECRET}
       COOKIE_SECURE: "true"
       SEED_DEMO: "false"
@@ -85,12 +115,29 @@ services:
       CORS_ORIGINS: https://${DOMAIN}
     volumes:
       - ./data/recordings:/data/recordings
-      - qadam-db:/data
       - whisper-cache:/root/.cache/huggingface
-    depends_on: [livekit]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+      llm:
+        condition: service_started
+
+  # Self-hosted Qwen for the drafter (DRAFTER=llm). The GGUF file must be in ./data/models before `up`
+  # (deploy/README.md, step 3). Not published: only the backend reaches it, on the compose network.
+  # Qwen3-1.7B Q4_K_M peaks at ~1.45 GB RSS with -c 2048; sized for a 4 vCPU / 8 GB server, shared with Whisper.
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:ca40726778c25a7fadce42c09bada8484eab22e28bc283bdbf212e87b1555390  # server build used in the evals
+    restart: unless-stopped
+    command: -m /models/${LLM_MODEL_FILE:-Qwen3-1.7B-Q4_K_M.gguf} -c 2048 -t ${LLM_THREADS:-2} -np 1 --host 0.0.0.0 --port 8080
+    volumes:
+      - ./data/models:/models:ro
+    cpus: ${LLM_THREADS:-2}
+    mem_limit: 2g
 
 volumes:
-  qadam-db:
+  postgres-data:
   whisper-cache:
   caddy-data:
   caddy-config:

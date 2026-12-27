@@ -1,6 +1,22 @@
-# Backend + LiveKit (audio calls) + Egress (call recording) + Redis.
+# Backend + Postgres + LiveKit (audio calls) + Egress (call recording) + Redis.
 # The frontend runs with `npm run dev` (see README).
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: qadam
+      POSTGRES_DB: qadam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qadam-dev}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"  # for a backend run outside Docker, see DATABASE_URL in .env.example
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qadam -d qadam"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   redis:
     user: root
     image: redis:7-alpine
@@ -40,6 +56,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      DATABASE_URL: postgresql+psycopg://qadam:${POSTGRES_PASSWORD:-qadam-dev}@postgres:5432/qadam
       LIVEKIT_URL: ws://localhost:7880          # what the browser connects to
       LIVEKIT_API_URL: http://livekit:7880      # what the backend calls
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
@@ -61,9 +78,12 @@ services:
       AUDIO_RETENTION_DAYS: ${AUDIO_RETENTION_DAYS:-30}
     volumes:
       - ./data/recordings:/data/recordings      # ... and are read here
-      - qadam-db:/data
       - whisper-cache:/root/.cache/huggingface  # Whisper weights are downloaded once
-    depends_on: [livekit]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      livekit:
+        condition: service_started
 
   # Self-hosted LLM for the drafter (DRAFTER=llm). Off by default: `docker compose --profile llm up`.
   # Put the GGUF file into ./data/models (see README, "LLM drafter"). Limits mirror the dev stand: one CPU core;
@@ -78,5 +98,5 @@ services:
     mem_limit: 1600m
 
 volumes:
-  qadam-db:
+  postgres-data:
   whisper-cache:

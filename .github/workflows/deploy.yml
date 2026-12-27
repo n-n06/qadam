@@ -1,7 +1,7 @@
 name: Deploy
-# CD to the shared dev VM: after CI is green on main, build linux/amd64 images on the runner (the VM has 1 vCPU,
-# it must not build), ship them over SSH, restart the `qadam` compose project, roll back if /api/health fails.
-# Server side: ~/qadam/deploy.sh (see deploy/stand/deploy.sh).
+# CD to the production server (docker-compose.prod.yml): after CI is green on main, build linux/amd64 images on the
+# runner (building on the server takes ~10 min of the CPU that Whisper and Qwen need), ship them over SSH, restart the
+# `qadam` compose project, roll back if /api/health fails. Server side: /root/qadam/deploy.sh (deploy/stand/deploy.sh).
 on:
   workflow_run:
     workflows: [CI]
@@ -36,8 +36,7 @@ jobs:
       - name: Build images (linux/amd64)
         run: |
           docker buildx build --platform linux/amd64 -t qadam-backend:$TAG --load ./backend
-          docker buildx build --platform linux/amd64 -f deploy/stand/Dockerfile.web \
-            --build-context stand=deploy/stand -t qadam-web:$TAG --load .
+          docker buildx build --platform linux/amd64 -f deploy/Dockerfile.web -t qadam-web:$TAG --load .
 
       - name: SSH setup
         run: |

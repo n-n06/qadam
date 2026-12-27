@@ -2,7 +2,9 @@ import os
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="qadam-test-")
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
+# TEST_DATABASE_URL runs the suite on Postgres, as CI does (the tests drop and recreate every table there);
+# without it, a throwaway SQLite file.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.db"
 os.environ["RECORDINGS_DIR"] = f"{_tmp}/recordings"
 os.environ["SEED_DEMO"] = "true"
 os.environ["DEMO_PASSWORD"] = "test-password"

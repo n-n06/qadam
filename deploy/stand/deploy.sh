@@ -3,8 +3,9 @@
 #   load            - stdin: gzipped `docker save` tarball -> docker load
 #   deploy <tag>    - copy the database, switch IMAGE_TAG in .env, recreate the qadam project, health-check,
 #                     roll back on failure, delete images older than the previous version
+# Runs next to docker-compose.prod.yml and its .env in /root/qadam on the production server.
 set -uo pipefail
-cd "${QADAM_DIR:-/home/ubuntu/qadam}" || exit 1
+cd "${QADAM_DIR:-/root/qadam}" || exit 1
 read -r cmd arg <<<"${SSH_ORIGINAL_COMMAND:-}"
 case "$cmd" in
   load)
@@ -15,15 +16,16 @@ case "$cmd" in
       docker image inspect "$img:$arg" >/dev/null 2>&1 || { echo "image $img:$arg not loaded" >&2; exit 2; }
     done
     PREV=$(grep '^IMAGE_TAG=' .env | cut -d= -f2)
-    setTag() { sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$1/" .env; docker compose -p qadam up -d; }
-    healthy() { for _ in $(seq 1 20); do curl -fs localhost:8081/api/health >/dev/null && return 0; sleep 3; done; return 1; }
+    setTag() { sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$1/" .env; docker compose -p qadam -f docker-compose.prod.yml up -d; }
+    # the backend's loopback port: works before DNS and certificates exist, and checks the app, not only Caddy
+    healthy() { for _ in $(seq 1 20); do curl -fs localhost:8000/api/health >/dev/null && return 0; sleep 3; done; return 1; }
     removeOldImages() {  # keeps this version and the previous one; images of other projects on the VM are not touched
       [ "$arg" = "$PREV" ] && return
       docker images --format "{{.Repository}}:{{.Tag}}" | grep -E "^qadam-(backend|web):main-" \
         | grep -vE ":($arg|$PREV)$" | xargs -r docker rmi
     }
-    # The new image makes the copy: the running one may be older than app.backup.
-    IMAGE_TAG=$arg bash backup.sh db >&2 || { echo "Backup failed, nothing was changed" >&2; exit 1; }
+    # pg_dump of the database, checked by a restore into a scratch database, before anything changes
+    bash backup.sh db >&2 || { echo "Backup failed, nothing was changed" >&2; exit 1; }
     setTag "$arg"
     if healthy; then
       echo "Deployed $arg (was $PREV)"

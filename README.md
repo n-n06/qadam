@@ -9,7 +9,7 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | --- | --- |
 | Frontend | React 18 + Vite + React Router, **Mantine 7** UI kit (official Figma community kit uses the same tokens) + Tabler icons, light/dark theme |
 | Auth / RBAC | JWT access token (in memory) + rotating refresh token (httpOnly cookie), bcrypt, roles admin / lead / member |
-| Backend | Python 3.11+, FastAPI, SQLModel (SQLite by default, any SQLAlchemy URL works) |
+| Backend | Python 3.11+, FastAPI, SQLModel on PostgreSQL 17 (Docker and production); SQLite for running the backend without Docker |
 | Audio calls | **LiveKit** (SDK chosen in T6): `livekit-client` in the browser, `livekit-api` + Egress on the server |
 | Transcription | **faster-whisper** (CTranslate2 build of OpenAI Whisper), runs on your own hardware |
 | NLP (draft tasks) | Rule-based drafter by default; experimental self-hosted LLM drafter (Qwen + llama.cpp) behind `DRAFTER=llm`, see below |
@@ -167,7 +167,7 @@ Everything the rest of the app needs is the `DraftGenerator` protocol in `backen
 
 Re-run any drafter on stored transcripts with **«Пересоздать черновики»** (`POST /api/meetings/{id}/reprocess`).
 
-### LLM drafter (`DRAFTER=llm`) — experimental, off by default
+### LLM drafter (`DRAFTER=llm`) — experimental, off locally, on in production
 
 ```
 Segment rows ─► sentences ─► windows around cue sentences ─► llama-server (JSON schema) ─► guards ─► DraftTask
@@ -187,7 +187,8 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
     https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
   DRAFTER=llm docker compose --profile llm up --build
   ```
-* **Status:** the model is not chosen yet, so production keeps `DRAFTER=placeholder`. The dev stand has 1 vCPU and
+* **Status:** `docker-compose.prod.yml` runs Qwen3-1.7B with `DRAFTER=llm` (set `DRAFTER=placeholder` in `.env` to
+  turn it off); the dev stand keeps `DRAFTER=placeholder`. The dev stand has 1 vCPU and
   ~2 GB for the whole project; Qwen3-1.7B Q4_K_M needs ~1.45 GB RSS and ~5–10 s per fragment on one core. Quality is
   measured with `backend/eval` (12 real meetings ru/en + synthetic cases, see `backend/eval/README.md`); on real
   meetings no model up to 2B parameters reaches the targets yet, mostly because of false positives.

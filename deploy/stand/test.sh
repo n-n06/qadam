@@ -12,8 +12,8 @@ cat > "$QADAM_DIR/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "tag=${IMAGE_TAG:-} docker $*" >> "$QADAM_DIR/calls"
 case "$*" in
-  *"app.backup create-"*) [ -z "${BACKUP_FAILS:-}" ] || exit 1; echo archive ;;
-  *"app.backup verify") grep -q archive && [ -z "${BACKUP_DAMAGED:-}" ] ;;
+  *"pg_dump "*|*"app.backup create-"*) [ -z "${BACKUP_FAILS:-}" ] || exit 1; echo archive ;;
+  *"pg_restore "*|*"app.backup verify") grep -q archive && [ -z "${BACKUP_DAMAGED:-}" ] ;;
   "image inspect "*) grep -qx "$3" "$QADAM_DIR/images" ;;
   "images "*) cat "$QADAM_DIR/images" ;;
   "rmi "*) shift; for i in "$@"; do grep -vx "$i" "$QADAM_DIR/images" > "$QADAM_DIR/left"; mv "$QADAM_DIR/left" "$QADAM_DIR/images"; done ;;
@@ -45,8 +45,9 @@ copies() { find "$QADAM_DIR/backups" -name "$1" 2>/dev/null | wc -l; }
 start "a good version: copy first, then switch, keep one version back"
 deploy $NEW
 check running $NEW
-check [ "$(copies 'qadam-db-*.tgz')" = 1 ]
-check grep -q "tag=$NEW docker compose .*create-db" "$QADAM_DIR/calls"
+check [ "$(copies 'qadam-db-*.dump')" = 1 ]
+check grep -q "docker compose .*exec -T postgres pg_dump" "$QADAM_DIR/calls"
+check grep -q "pg_restore .*qadam_verify" "$QADAM_DIR/calls"   # the copy was checked by a real restore
 check has_image "qadam-backend:$CURRENT"
 refused has_image "qadam-backend:$OLD"
 refused has_image "qadam-web:$OLD"
@@ -60,7 +61,7 @@ check has_image "qadam-backend:$OLD"
 start "no backup, no update"
 BACKUP_FAILS=1 refused deploy $NEW
 check running $CURRENT
-refused grep -q "up -d" "$QADAM_DIR/calls"
+refused grep -qE "up -d$" "$QADAM_DIR/calls"   # the app was not touched (backup.sh only starts postgres)
 
 start "rollback by hand"
 deploy $NEW > /dev/null
@@ -74,14 +75,20 @@ refused env SSH_ORIGINAL_COMMAND="cat .env" bash "$QADAM_DIR/deploy.sh"
 
 start "daily backup: database and recordings, copies older than 14 days go"
 mkdir "$QADAM_DIR/backups"
-touch -d "20 days ago" "$QADAM_DIR/backups/qadam-db-old.tgz"; touch -d "3 days ago" "$QADAM_DIR/backups/qadam-db-recent.tgz"
+touch -d "20 days ago" "$QADAM_DIR/backups/qadam-db-old.dump"; touch -d "3 days ago" "$QADAM_DIR/backups/qadam-db-recent.dump"
 backup
-check [ "$(copies 'qadam-db-*.tgz')" = 2 ]
+check [ "$(copies 'qadam-db-*.dump')" = 2 ]
 check [ "$(copies 'qadam-recordings.tgz')" = 1 ]
-refused test -e "$QADAM_DIR/backups/qadam-db-old.tgz"
+refused test -e "$QADAM_DIR/backups/qadam-db-old.dump"
+
+start "verify checks a given copy and writes nothing"
+echo archive > "$QADAM_DIR/copy.dump"
+check bash "$QADAM_DIR/backup.sh" verify "$QADAM_DIR/copy.dump"
+check [ "$(copies '*.part')" = 0 ] && check [ "$(copies 'qadam-db-*')" = 0 ]
+BACKUP_DAMAGED=1 refused bash "$QADAM_DIR/backup.sh" verify "$QADAM_DIR/copy.dump"
 
 start "a damaged copy never replaces or removes a good one"
-mkdir "$QADAM_DIR/backups"; touch -d "20 days ago" "$QADAM_DIR/backups/qadam-db-old.tgz"
+mkdir "$QADAM_DIR/backups"; touch -d "20 days ago" "$QADAM_DIR/backups/qadam-db-old.dump"
 BACKUP_DAMAGED=1 refused backup
 check [ "$(copies '*')" = 2 ]   # the folder itself and the old copy: no new archive, no .part
 echo; echo "All checks passed"

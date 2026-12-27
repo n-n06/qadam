@@ -13,6 +13,11 @@ from app import backup
 from app.config import get_settings
 from app.db import engine
 
+# app.backup copies a SQLite database; on Postgres deploy/stand/backup.sh uses pg_dump (deploy/stand/test.sh).
+sqlite_only = pytest.mark.skipif(
+    not get_settings().database_url.startswith("sqlite"), reason="SQLite backup; Postgres is backed up with pg_dump"
+)
+
 
 def archive(create) -> bytes:
     out = io.BytesIO()
@@ -23,11 +28,13 @@ def archive(create) -> bytes:
 @pytest.fixture()
 def recording():
     path = Path(get_settings().recordings_dir) / "call-backup.ogg"
+    path.parent.mkdir(parents=True, exist_ok=True)  # do not rely on an earlier test having made the folder
     path.write_bytes(os.urandom(300_000))
     yield path
     path.unlink(missing_ok=True)
 
 
+@sqlite_only
 def test_a_lost_database_comes_back(client):
     draft = client.get("/api/drafts").json()[0]
     client.post(f"/api/drafts/{draft['id']}/approve")
@@ -57,6 +64,7 @@ def test_lost_recordings_come_back_and_newer_ones_stay(recording):
         newer.unlink()
 
 
+@sqlite_only
 def test_verify_reads_everything_and_changes_nothing(client, recording):
     before = client.get("/api/tasks").json()
     db, recordings = archive(backup.create_db), archive(backup.create_recordings)
@@ -75,6 +83,7 @@ def foreign_archive() -> bytes:
     return out.getvalue()
 
 
+@sqlite_only
 @pytest.mark.parametrize("damage", ["cut", "cut-at-the-end", "not-an-archive", "empty", "foreign"])
 def test_a_bad_archive_is_refused_and_the_live_data_stays(client, damage):
     good = archive(backup.create_db)
@@ -92,6 +101,7 @@ def test_a_bad_archive_is_refused_and_the_live_data_stays(client, damage):
     assert client.get("/api/tasks").json() == tasks
 
 
+@sqlite_only
 def test_command_line_reports_success_and_failure(client, monkeypatch, capsys):
     def run(command: str, data: bytes) -> int:
         monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(data)))
