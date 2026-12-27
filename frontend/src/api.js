@@ -68,7 +68,7 @@ export function refreshSession() {
   return refreshing;
 }
 
-const NO_RETRY = ["/auth/login", "/auth/refresh", "/auth/logout"];
+const NO_RETRY = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"];
 
 async function request(path, options = {}) {
   let res = await send(path, options);
@@ -90,6 +90,7 @@ export const api = {
 
   login: (email, password) => request("/auth/login", { method: "POST", body: { email, password } }),
   logout: () => request("/auth/logout", { method: "POST" }),
+  register: (body) => request("/auth/register", { method: "POST", body }),
   me: () => request("/auth/me"),
   changePassword: (current_password, new_password) =>
     request("/auth/password", { method: "POST", body: { current_password, new_password } }),
@@ -98,6 +99,16 @@ export const api = {
   usersAdmin: () => request("/users/admin"),
   createUser: (body) => request("/users", { method: "POST", body }),
   updateUser: (id, patch) => request(`/users/${id}`, { method: "PATCH", body: patch }),
+
+  teams: () => request("/teams"),
+  createTeam: (name) => request("/teams", { method: "POST", body: { name } }),
+  renameTeam: (id, name) => request(`/teams/${id}`, { method: "PATCH", body: { name } }),
+  deleteTeam: (id) => request(`/teams/${id}`, { method: "DELETE" }),
+  viewTeam: (id) => request(`/teams/${id}/view`, { method: "POST" }),
+  joinTeam: (code) => request("/teams/join", { method: "POST", body: { code } }),
+  startTeam: (name) => request("/teams/new", { method: "POST", body: { name } }),
+  renewCode: (id) => request(`/teams/${id}/code`, { method: "POST" }),
+  removeMember: (teamId, userId) => request(`/teams/${teamId}/members/${userId}`, { method: "DELETE" }),
 
   meetings: () => request("/meetings"),
   meeting: (id) => request(`/meetings/${id}`),

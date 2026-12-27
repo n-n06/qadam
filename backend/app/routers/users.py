@@ -1,11 +1,15 @@
-"""Team directory (everyone) and user administration (admin only)."""
+"""Team directory (everyone, own team only) and user administration (admin only, all teams)."""
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, func, select
+from sqlmodel import Session, func, or_, select
 
 from ..db import get_session
-from ..models import User
+from ..models import Team, User
 from ..schemas import UserAdminOut, UserCreate, UserOut, UserUpdate
+from ..scope import current_team_id
 from ..security import hash_password, require, revoke_all_sessions
+from ..services.teams import hand_back_work
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -23,10 +27,23 @@ def _active_admins(session: Session) -> int:
     ).one()
 
 
+def _team_for(session: Session, team_id: Optional[int]) -> Optional[int]:
+    """The team must exist. None is allowed: such a person sees only the screen to join or create a team."""
+    if team_id is not None and not session.get(Team, team_id):
+        raise HTTPException(422, "Команда не найдена")
+    return team_id
+
+
 @router.get("", response_model=list[UserOut])
-def list_users(session: Session = Depends(get_session), _: User = Depends(require("users.read"))):
-    """Everybody needs the team list (assignee pickers, avatars). E-mails are not exposed here."""
-    return session.exec(select(User).order_by(User.id)).all()
+def list_users(
+    session: Session = Depends(get_session),
+    _: User = Depends(require("users.read")),
+    team_id: int = Depends(current_team_id),
+):
+    """The team list (assignee pickers, avatars): the people of this team, plus the admins, whose names appear in the
+    history of any team. Nobody sees the people of another team. E-mails are not exposed here."""
+    query = select(User).where(or_(User.team_id == team_id, User.role == "admin")).order_by(User.id)
+    return session.exec(query).all()
 
 
 @router.get("/admin", response_model=list[UserAdminOut])
@@ -35,11 +52,24 @@ def list_users_admin(session: Session = Depends(get_session), _: User = Depends(
 
 
 @router.post("", response_model=UserAdminOut, status_code=201)
-def create_user(body: UserCreate, session: Session = Depends(get_session), _: User = Depends(require("users.manage"))):
+def create_user(
+    body: UserCreate,
+    session: Session = Depends(get_session),
+    _: User = Depends(require("users.manage")),
+    viewed_team_id: int = Depends(current_team_id),
+):
     email = body.email.lower()
     if _email_taken(session, email):
         raise HTTPException(409, "Пользователь с такой почтой уже есть")
-    user = User(name=body.name.strip(), email=email, role=body.role, password_hash=hash_password(body.password))
+    sent = body.model_dump(exclude_unset=True)
+    team_id = _team_for(session, sent["team_id"] if "team_id" in sent else viewed_team_id)
+    user = User(
+        name=body.name.strip(),
+        email=email,
+        role=body.role,
+        team_id=team_id,
+        password_hash=hash_password(body.password),
+    )
     session.add(user)
     session.commit()
     session.refresh(user)
@@ -73,6 +103,10 @@ def update_user(
         if _email_taken(session, email, except_id=user.id):
             raise HTTPException(409, "Пользователь с такой почтой уже есть")
         user.email = email
+    new_team = _team_for(session, data["team_id"] if "team_id" in data else user.team_id)
+    if new_team != user.team_id:
+        hand_back_work(session, user, admin, "перешёл в другую команду" if new_team else "вышел из команды")
+        user.team_id = new_team
     if data.get("role"):
         user.role = data["role"]
     if data.get("is_active") is not None:

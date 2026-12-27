@@ -10,15 +10,33 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Team(SQLModel, table=True):
+    """A team and its own meetings, drafts, tasks, sprints and review log. Teams never see each other's data."""
+
+    __tablename__ = "teams"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True)
+    # 12 random digits. Whoever has it joins the team (POST /api/teams/join); leads can issue a new one.
+    code: Optional[str] = Field(default=None, index=True, unique=True)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class User(SQLModel, table=True):
     __tablename__ = "users"
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
     role: str = "member"  # admin | lead | member, see permissions.py (F7)
+    # The team the person works in. Every lead and member has one; an admin may have none (scope.py).
+    team_id: Optional[int] = Field(default=None, foreign_key="teams.id", index=True)
+    # Admins only: the team whose data they are looking at, chosen in the header. None = their own team.
+    viewing_team_id: Optional[int] = Field(default=None, foreign_key="teams.id")
     email: Optional[str] = Field(default=None, index=True, unique=True)  # stored lower-cased
     password_hash: Optional[str] = None  # None = cannot log in
     is_active: bool = True
     created_at: Optional[datetime] = Field(default_factory=utcnow)
+    # When the person agreed to the processing of their data while registering (Law 94-V, Art. 7-8).
+    # None for accounts an admin created: their consent is collected on paper (docs/DATA_PROTECTION.md).
+    consented_at: Optional[datetime] = None
 
 
 class RefreshToken(SQLModel, table=True):
@@ -37,6 +55,7 @@ class Meeting(SQLModel, table=True):
     __tablename__ = "meetings"
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str
+    team_id: Optional[int] = Field(default=None, foreign_key="teams.id", index=True)  # set on create, see scope.py
     created_at: datetime = Field(default_factory=utcnow)
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
@@ -107,6 +126,7 @@ class Sprint(SQLModel, table=True):
     __tablename__ = "sprints"
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str
+    team_id: Optional[int] = Field(default=None, foreign_key="teams.id", index=True)  # sprints never overlap within a team
     goal: str = ""
     start_date: date
     end_date: date  # inclusive
@@ -119,7 +139,8 @@ class Task(SQLModel, table=True):
 
     __tablename__ = "tasks"
     id: Optional[int] = Field(default=None, primary_key=True)
-    number: int = Field(index=True, unique=True)  # shown as QAD-<number>
+    number: int = Field(index=True, unique=True)  # shown as QAD-<number>; one numbering for all teams
+    team_id: Optional[int] = Field(default=None, foreign_key="teams.id", index=True)
     title: str
     description: str = ""
     acceptance_criteria: list = Field(default_factory=list, sa_column=Column(JSON))

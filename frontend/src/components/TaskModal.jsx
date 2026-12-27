@@ -75,8 +75,7 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
               disabled={!editable}
             />
             <Select
-              label="Приоритет"
-              description={editable && !canPrioritize ? "Задаёт руководитель" : undefined}
+              label={editable && !canPrioritize ? "Приоритет · задаёт руководитель" : "Приоритет"}
               data={PRIORITY_OPTIONS}
               value={task.priority ?? "medium"}
               onChange={(v) => v && save({ priority: v })}

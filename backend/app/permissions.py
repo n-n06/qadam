@@ -29,9 +29,11 @@ _LEAD = _MEMBER | {
     "tasks.update",  # any task
     "tasks.prioritize",  # set a task's priority, i.e. the order of the backlog (F1)
     "sprints.manage",  # create, edit, delete sprints
+    "team.manage_own",  # see the join code of their own team, issue a new one, remove people from it
 }
 _ADMIN = _LEAD | {
     "users.manage",  # create users, change roles, deactivate, reset passwords
+    "teams.manage",  # create, rename and delete teams; look at any team's data (scope.py)
 }
 
 PERMISSIONS: dict[str, frozenset[str]] = {

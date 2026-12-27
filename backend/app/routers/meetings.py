@@ -10,6 +10,7 @@ from ..db import get_session
 from ..models import DraftTask, Meeting, Segment, User
 from ..permissions import has_permission
 from ..schemas import MeetingCreate, MeetingDetail, MeetingOut, SegmentOut, TranscriptIn
+from ..scope import current_team_id, not_found_elsewhere
 from ..security import require
 from ..serializers import draft_out, meeting_out
 from ..services.pipeline import run_pipeline
@@ -20,16 +21,13 @@ AUDIO_EXT = {".ogg", ".opus", ".mp3", ".wav", ".m4a", ".mp4", ".webm", ".flac", 
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # 1 GB
 
 
-def get_meeting_or_404(session: Session, meeting_id: int) -> Meeting:
-    meeting = session.get(Meeting, meeting_id)
-    if not meeting:
-        raise HTTPException(404, "Встреча не найдена")
-    return meeting
+def get_meeting_or_404(session: Session, meeting_id: int, team_id: int) -> Meeting:
+    return not_found_elsewhere(session.get(Meeting, meeting_id), team_id, "Встреча не найдена")
 
 
-def get_managed_meeting(session: Session, meeting_id: int, user: User) -> Meeting:
-    """The meeting, if `user` may run it: leads/admins any meeting, members only the ones they created."""
-    meeting = get_meeting_or_404(session, meeting_id)
+def get_managed_meeting(session: Session, meeting_id: int, user: User, team_id: int) -> Meeting:
+    """The meeting, if `user` may run it: leads/admins any meeting of the team, members only the ones they created."""
+    meeting = get_meeting_or_404(session, meeting_id, team_id)
     if has_permission(user.role, "meetings.manage"):
         return meeting
     if meeting.created_by_id == user.id and has_permission(user.role, "meetings.manage_own"):
@@ -38,8 +36,14 @@ def get_managed_meeting(session: Session, meeting_id: int, user: User) -> Meetin
 
 
 @router.get("", response_model=list[MeetingOut])
-def list_meetings(session: Session = Depends(get_session), _: User = Depends(require("meetings.read"))):
-    meetings = session.exec(select(Meeting).order_by(Meeting.created_at.desc(), Meeting.id.desc())).all()
+def list_meetings(
+    session: Session = Depends(get_session),
+    _: User = Depends(require("meetings.read")),
+    team_id: int = Depends(current_team_id),
+):
+    meetings = session.exec(
+        select(Meeting).where(Meeting.team_id == team_id).order_by(Meeting.created_at.desc(), Meeting.id.desc())
+    ).all()
     return [meeting_out(session, m) for m in meetings]
 
 
@@ -48,8 +52,9 @@ def create_meeting(
     body: MeetingCreate,
     session: Session = Depends(get_session),
     user: User = Depends(require("meetings.create")),
+    team_id: int = Depends(current_team_id),
 ):
-    meeting = Meeting(title=body.title.strip(), created_by_id=user.id)
+    meeting = Meeting(title=body.title.strip(), created_by_id=user.id, team_id=team_id)
     session.add(meeting)
     session.flush()
     meeting.room_name = f"meeting-{meeting.id}"
@@ -60,8 +65,13 @@ def create_meeting(
 
 
 @router.get("/{meeting_id}", response_model=MeetingDetail)
-def get_meeting(meeting_id: int, session: Session = Depends(get_session), _: User = Depends(require("meetings.read"))):
-    meeting = get_meeting_or_404(session, meeting_id)
+def get_meeting(
+    meeting_id: int,
+    session: Session = Depends(get_session),
+    _: User = Depends(require("meetings.read")),
+    team_id: int = Depends(current_team_id),
+):
+    meeting = get_meeting_or_404(session, meeting_id, team_id)
     segments = session.exec(
         select(Segment).where(Segment.meeting_id == meeting_id).order_by(Segment.start_sec, Segment.id)
     ).all()
@@ -81,9 +91,10 @@ def upload_audio(
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
     user: User = Depends(require("meetings.read")),
+    team_id: int = Depends(current_team_id),
 ):
     """Fallback / test path: upload a recording instead of (or in addition to) a live call."""
-    meeting = get_managed_meeting(session, meeting_id, user)
+    meeting = get_managed_meeting(session, meeting_id, user, team_id)
     if meeting.status in ("live", "processing"):
         raise HTTPException(409, "Встреча сейчас обрабатывается или идёт звонок")
     ext = Path(file.filename or "").suffix.lower()
@@ -121,9 +132,10 @@ def upload_transcript(
     background: BackgroundTasks,
     session: Session = Depends(get_session),
     user: User = Depends(require("meetings.read")),
+    team_id: int = Depends(current_team_id),
 ):
     """Manual transcript (F4 AC2 fallback). One utterance per line, optionally 'Name: text'."""
-    meeting = get_managed_meeting(session, meeting_id, user)
+    meeting = get_managed_meeting(session, meeting_id, user, team_id)
     if meeting.status in ("live", "processing"):
         raise HTTPException(409, "Встреча сейчас обрабатывается или идёт звонок")
     lines = [ln.strip() for ln in body.text.splitlines() if ln.strip()]
@@ -148,9 +160,10 @@ def reprocess(
     background: BackgroundTasks,
     session: Session = Depends(get_session),
     user: User = Depends(require("meetings.read")),
+    team_id: int = Depends(current_team_id),
 ):
     """Re-run the NLP step on the stored transcript (e.g. after swapping the drafter)."""
-    meeting = get_managed_meeting(session, meeting_id, user)
+    meeting = get_managed_meeting(session, meeting_id, user, team_id)
     if meeting.status in ("live", "processing"):
         raise HTTPException(409, "Встреча сейчас обрабатывается или идёт звонок")
     has_text = session.exec(select(Segment.id).where(Segment.meeting_id == meeting_id)).first()

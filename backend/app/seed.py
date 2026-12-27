@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from .config import get_settings
 from .db import engine
-from .models import DraftTask, Meeting, Segment, Task, TaskEvent, User, utcnow
+from .models import DraftTask, Meeting, Segment, Task, TaskEvent, Team, User, utcnow
 from .security import hash_password
 from .services.rules import resolve_due_text
 
@@ -28,9 +28,9 @@ TRANSCRIPT = [
 ]
 
 
-def _demo_user(name: str, password_hash: str) -> User:
+def _demo_user(name: str, password_hash: str, team_id: int) -> User:
     email, role = DEMO_USERS[name]
-    return User(name=name, email=email, role=role, password_hash=password_hash)
+    return User(name=name, email=email, role=role, password_hash=password_hash, team_id=team_id)
 
 
 def _backfill_demo_credentials(s: Session, password_hash: str) -> None:
@@ -65,11 +65,13 @@ def seed_demo() -> None:
             _backfill_demo_credentials(s, password_hash)
             return
 
-        aliya, erlan, aigerim = (_demo_user(n, password_hash) for n in ("Алия", "Ерлан", "Айгерим"))
+        team = s.exec(select(Team).order_by(Team.id)).first()  # init_db() always creates one
+        aliya, erlan, aigerim = (_demo_user(n, password_hash, team.id) for n in ("Алия", "Ерлан", "Айгерим"))
         s.add_all([aliya, erlan, aigerim])
         s.flush()
 
         meeting = Meeting(
+            team_id=team.id,
             title="Планирование спринта",
             created_by_id=erlan.id,
             status="ready",
@@ -110,7 +112,9 @@ def seed_demo() -> None:
             (9, "Подключить выгрузку CSV", aliya, "in_progress"),
             (11, "Исправить фильтр по дате", erlan, "in_progress"),
         ]:
-            task = Task(number=number, title=title, assignee_id=owner.id, status=status, created_by_id=erlan.id)
+            task = Task(
+                number=number, team_id=team.id, title=title, assignee_id=owner.id, status=status, created_by_id=erlan.id
+            )
             s.add(task)
             s.flush()
             s.add(TaskEvent(task_id=task.id, text="Задача создана вручную"))

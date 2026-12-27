@@ -25,9 +25,10 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | **F2** Sprints (US13) | `SprintsPage.jsx`, `components/sprints.jsx`, `routers/sprints.py`; board and backlog filtered by sprint. See [Sprints](#sprints-f2). |
 | **F3** Task detail + activity history | `components/TaskModal.jsx`, `TaskEvent` model. |
 | **F7** Login + roles (RBAC) | `security.py`, `permissions.py`, `routers/auth.py`, `routers/users.py`, `LoginPage.jsx`, `TeamPage.jsx`. See below. |
+| **Teams** | `scope.py`, `routers/teams.py`, `TeamPage.jsx`, the team switch in `Layout.jsx`. Each team sees only its own meetings, drafts, tasks, sprints, review log and people. See [Teams](#teams). |
 | **F10** Review log (US14, audit log only) | `AuditPage.jsx`, `services/audit.py`, `routers/audit.py`. See [Review log](#review-log-f10). |
 
-Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход**, **Спринты**, **Журнал решений** (lead and admin) and **Команда** (admin only).
+Screens map 1:1 to the mock: **Звонок** (5), **Встречи** (1), **Проверка** (2), **Задачи** (3), **Доска** (4), plus **Вход**, **Спринты**, **Журнал решений** (lead and admin) and **Команды** (admin only).
 
 ## Auth & roles (F7)
 
@@ -39,18 +40,20 @@ Demo users (with `SEED_DEMO=true`), password `qadam-demo` (`DEMO_PASSWORD`):
 | Ерлан | erlan@qadam.kz | lead |
 | Айгерим | aigerim@qadam.kz | member |
 
-For a real deployment set `SEED_DEMO=false`, `JWT_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` (the first admin is created on startup), and `COOKIE_SECURE=true` behind HTTPS. Further users are added by an admin on **Команда**.
+For a real deployment set `SEED_DEMO=false`, `JWT_SECRET`, `ADMIN_EMAIL` / `ADMIN_PASSWORD` (the first admin is created on startup), and `COOKIE_SECURE=true` behind HTTPS. People register themselves (**Регистрация** on the login page) and join a team with its code or create one (see [Teams](#teams)); an admin can also add people and teams on **Команды**. `REGISTRATION_OPEN=false` turns self-registration off.
 
 | Permission | member | lead | admin |
 | --- | :-: | :-: | :-: |
-| See meetings, drafts, tasks, sprints, team | ✓ | ✓ | ✓ |
+| See meetings, drafts, tasks, sprints, people — of their own team | ✓ | ✓ | ✓ |
 | Create meetings, join calls, create tasks | ✓ | ✓ | ✓ |
 | Upload audio/transcript, reprocess, end call | own meetings | any | any |
 | Edit / move tasks, add them to a sprint | assigned to or created by them | any | any |
 | Create / edit / delete sprints | — | ✓ | ✓ |
 | Approve / edit / reject AI drafts (F6) | — | ✓ | ✓ |
 | Read the review log (F10) | — | ✓ | ✓ |
-| Manage users, roles, passwords | — | — | ✓ |
+| Set a task's priority (the order of the backlog) | — | ✓ | ✓ |
+| See their team's join code, issue a new one, remove people from the team | — | ✓ | ✓ |
+| Manage users, roles, passwords; create, rename, delete teams; look at any team | — | — | ✓ |
 
 The table lives in one place: `backend/app/permissions.py`. Endpoints use `Depends(require("<permission>"))`; ownership checks sit next to the endpoint. The frontend hides controls using the permission list from `/api/auth/me`, but the API is what enforces it.
 
@@ -61,6 +64,47 @@ How sessions work:
 - The actor (who approved a draft, who moved a task, who joins a call) comes from the token; the API no longer accepts a `user_id` from the client.
 - 5 failed logins per IP+e-mail in 15 min → 429. Passwords: bcrypt (SHA-256 pre-hash, so >72-byte passwords are fully used).
 - An existing SQLite DB from before auth is migrated on startup (new columns are added; demo users get their e-mail/password).
+
+## Teams
+
+One Qadam server can hold several teams (for example two departments, or two client companies) that never see each
+other's data.
+
+- **Who is where.** A person belongs to at most one team (`users.team_id`). An admin manages all teams and looks at
+  one at a time: the switch in the header sets `viewing_team_id`. An admin may also belong to a team.
+- **Getting in without an admin.** Other university teams start on their own:
+  1. `POST /api/auth/register` (name, e-mail, password, consent): the account is a member of no team and is signed in
+     at once. Any e-mail is accepted; the form warns when it does not end in `@kbtu.kz`. Consent is required and its
+     time is stored (`users.consented_at`). Limited to 30 accounts per IP and hour.
+  2. Until they are in a team they see only **JoinTeamPage**, and the API refuses all team data (403):
+     - `POST /api/teams/join` with the team's **code**, 12 random digits (`secrets`, unique, spaces and dashes
+       ignored): they join as a member. 10 wrong codes in 15 minutes → 429.
+     - `POST /api/teams/new` with a name: a new team, and they are its **lead**.
+  3. The lead sees the code on **Команда** (a click on the number copies it), issues a new one
+     (`POST /api/teams/{id}/code`, the old one stops working, nobody is removed) and removes people
+     (`DELETE /api/teams/{id}/members/{user_id}`: their unfinished work becomes «не указан», the account stays and
+     can join again). Members do not see the code. Nobody registers as lead or admin; a lead role brought along is
+     dropped on joining.
+- **What belongs to a team.** Meetings, tasks and sprints carry `team_id`. Drafts, transcript segments and the review
+  log follow their meeting, task history follows its task.
+- **How it is enforced.** `backend/app/scope.py` resolves the team of each request (`Depends(current_team_id)`).
+  Every list is filtered by it, and anything of another team answers 404, so a team cannot even tell it exists.
+  - Assignees and sprints must come from the same team (422 otherwise).
+  - The AI matches names only against the meeting's own team.
+  - Sprints may overlap across teams, never within one.
+  - A call token is only issued for a meeting of the user's team.
+- **People list.** `GET /api/users` returns the team's people plus the admins, whose names appear in any team's
+  history. `GET /api/users/admin` (admin) lists everybody with their team.
+- **Moving a person** to another team hands back their unfinished tasks and pending drafts in the old team
+  («не указан», written to the task history).
+- **Deleting** works only for an empty team, and never for the last one.
+- **Existing databases** are migrated on startup: a team named by `DEFAULT_TEAM_NAME` (default «Qadam») is created
+  with a code, and all earlier data, leads and members go into it, with their roles and passwords. People are moved
+  only on that first start: later, somebody without a team has registered and not joined yet. A team without a code
+  gets one on startup.
+- **Client address.** Login and registration limits count per visitor: uvicorn takes the address from Caddy's
+  `X-Forwarded-For` (`FORWARDED_ALLOW_IPS=*` in `backend/Dockerfile`; the backend is reachable only through Caddy).
+- Tests: `tests/test_teams.py`, `tests/test_registration.py`.
 
 ## Sprints (F2)
 
@@ -206,6 +250,11 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
 - "В следующую пятницу" / "next Friday" is read as the Friday of the next calendar week and shown as «пятница на следующей неделе», because some people mean the coming one.
 - A teammate is recognised only if the account name is written in the language of the meeting: «Ерлан» in the transcript does not match an account called "Yerlan". Two active accounts with the same name are never assigned automatically.
 - Sprint state and "today" use UTC, so in Almaty a sprint starts and finishes at 05:00 local time.
+- Task keys (`QAD-N`) are numbered across all teams, so a team's own keys can have gaps.
+- A person belongs to one team. Someone who works in two teams needs two accounts; only admins see every team.
+- A team's code is its key: anybody who has it can join as a member. A lead who shared it too widely issues a new one.
+- Registration does not check that the e-mail exists (no confirmation letter): the warning about non-KBTU addresses
+  is the only check.
 - Not verified in the sandbox this was written in (no network): `npm install`, the LiveKit/Egress round trip and the FastAPI test suite. The drafting logic was run directly and all frontend files pass a syntax check — expect to fix small things on first run, most likely in the LiveKit/Egress setup.
 
 ## Troubleshooting

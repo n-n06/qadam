@@ -25,8 +25,8 @@ def generate_drafts(session: Session, meeting: Meeting) -> None:
     segs = session.exec(
         select(Segment).where(Segment.meeting_id == meeting.id).order_by(Segment.start_sec, Segment.id)
     ).all()
-    users = session.exec(select(User)).all()
-    team = [u for u in users if u.is_active]
+    # Only the meeting's own team: a name said in one team's meeting never assigns a person of another team.
+    team = session.exec(select(User).where(User.team_id == meeting.team_id, User.is_active == True)).all()  # noqa: E712
     namesakes = Counter(u.name for u in team)
     by_name = {u.name: u for u in team if namesakes[u.name] == 1}  # two people with one name: never guess which
     lead = next((u for u in team if u.role == "lead"), None)

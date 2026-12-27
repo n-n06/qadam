@@ -19,7 +19,7 @@ from sqlmodel import SQLModel  # noqa: E402
 
 from app.db import engine, init_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.security import login_throttle  # noqa: E402
+from app.security import join_throttle, login_throttle, register_throttle  # noqa: E402
 from app.seed import seed_demo  # noqa: E402
 
 PASSWORD = "test-password"
@@ -39,7 +39,8 @@ def anon():
     SQLModel.metadata.drop_all(engine)
     init_db()
     seed_demo()
-    login_throttle.reset()
+    for throttle in (login_throttle, register_throttle, join_throttle):
+        throttle.reset()
     with TestClient(app) as c:
         yield c
 

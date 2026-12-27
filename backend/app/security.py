@@ -106,6 +106,10 @@ class LoginThrottle:
 
 
 login_throttle = LoginThrottle()
+# Accounts created from one IP per hour: a whole class behind the university NAT still fits, a script does not.
+register_throttle = LoginThrottle(max_failures=30, window_sec=3600)
+# Wrong team codes per user: 10 tries in 15 minutes against 10^12 codes.
+join_throttle = LoginThrottle(max_failures=10, window_sec=15 * 60)
 
 
 # ------------------------------------------------------------------ tokens

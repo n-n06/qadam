@@ -98,7 +98,8 @@ def test_owner_is_never_a_deactivated_user_or_a_guess_between_namesakes(client):
 
     assert owner_of_new_draft() == 3
     with Session(engine) as session:
-        session.add(User(name="Айгерим"))
+        team_id = session.get(User, 3).team_id
+        session.add(User(name="Айгерим", team_id=team_id))  # a namesake in the same team
         session.commit()
     assert owner_of_new_draft() is None  # two of them: a person has to choose
     with Session(engine) as session:

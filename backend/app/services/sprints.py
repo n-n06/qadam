@@ -18,6 +18,7 @@ def suggest_sprint(session: Session, task: Task) -> Optional[Sprint]:
         return None
     return session.exec(
         select(Sprint).where(
+            Sprint.team_id == task.team_id,  # only the task's own team's sprints
             Sprint.start_date <= task.due_date,
             Sprint.end_date >= task.due_date,
             Sprint.end_date >= utcnow().date(),  # nothing new can be planned into a finished sprint

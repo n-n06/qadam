@@ -7,6 +7,7 @@ import {
   Menu,
   NavLink,
   ScrollArea,
+  Select,
   Text,
   ThemeIcon,
   UnstyledButton,
@@ -29,11 +30,13 @@ import {
   IconSun,
   IconUsers,
 } from "@tabler/icons-react";
+import { notifications } from "@mantine/notifications";
 import { NavLink as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, useMe } from "../context.jsx";
 import { useLoad } from "../hooks.js";
 import { ROLE_LABEL } from "../format.js";
+import { leavesItemPage } from "../teams.js";
 import ChangePasswordModal from "./ChangePasswordModal.jsx";
 import { UserAvatar } from "./ui.jsx";
 
@@ -45,7 +48,7 @@ const NAV = [
   { to: "/sprints", label: "Спринты", icon: IconFlag },
   { to: "/board", label: "Доска", icon: IconLayoutKanban },
   { to: "/audit", label: "Журнал решений", icon: IconHistory, permission: "audit.read" },
-  { to: "/team", label: "Команда", icon: IconUsers, permission: "users.manage" },
+  { to: "/team", label: (can) => (can("users.manage") ? "Команды" : "Команда"), icon: IconUsers },
 ];
 
 function ThemeToggle() {
@@ -63,6 +66,42 @@ function ThemeToggle() {
   );
 }
 
+/** The team whose data is shown. An admin picks any team here; everybody else just sees the name of their own. */
+function TeamSwitch() {
+  const { team, can, setMe } = useMe();
+  const { pathname } = useLocation();
+  const nav = useNavigate();
+  const admin = can("teams.manage");
+  const { data: teams, reload } = useLoad(() => (admin ? api.teams() : Promise.resolve(null)), [admin, team.id]);
+
+  if (!admin || !teams)
+    return (
+      <Badge variant="light" color="gray" size="lg" tt="none" maw={220} visibleFrom="xs">
+        {team.name}
+      </Badge>
+    );
+  return (
+    <Select
+      aria-label="Команда"
+      size="sm"
+      w={{ base: 150, xs: 220 }}
+      data={teams.map((t) => ({ value: String(t.id), label: t.name }))}
+      value={String(team.id)}
+      allowDeselect={false}
+      onDropdownOpen={() => reload(true)} // a team created on «Команды» shows up without a page reload
+      onChange={async (v) => {
+        if (!v || Number(v) === team.id) return;
+        try {
+          setMe(await api.viewTeam(Number(v)));
+          if (leavesItemPage(pathname)) nav("/meetings", { replace: true });
+        } catch (e) {
+          notifications.show({ color: "red", message: e.message });
+        }
+      }}
+    />
+  );
+}
+
 function UserMenu({ onChangePassword }) {
   const { me } = useMe();
   const { logout } = useAuth();
@@ -75,7 +114,7 @@ function UserMenu({ onChangePassword }) {
             <UserAvatar user={me} size="md" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <Text size="sm" fw={600} truncate>{me.name}</Text>
-              <Text size="xs" c="dimmed" truncate>{ROLE_LABEL[me.role]}</Text>
+              <Text size="xs" c="dimmed" truncate>{ROLE_LABEL[me.role]} · {me.team.name}</Text>
             </div>
             <IconChevronDown size={16} />
           </Group>
@@ -101,12 +140,12 @@ function UserMenu({ onChangePassword }) {
 }
 
 export default function Layout() {
-  const { can } = useMe();
+  const { can, team } = useMe();
   const { pathname } = useLocation();
   const [opened, { toggle, close }] = useDisclosure();
   const [pwOpen, pw] = useDisclosure(false);
-  // pending-review count in the sidebar; refetched on every navigation
-  const { data: pending } = useLoad(() => api.drafts("pending"), [pathname]);
+  // pending-review count in the sidebar; refetched on every navigation and team switch
+  const { data: pending } = useLoad(() => api.drafts("pending"), [pathname, team.id]);
 
   return (
     <AppShell
@@ -123,7 +162,10 @@ export default function Layout() {
             </ThemeIcon>
             <Text fw={700} size="lg">Qadam</Text>
           </Group>
-          <ThemeToggle />
+          <Group gap="sm" wrap="nowrap">
+            <TeamSwitch />
+            <ThemeToggle />
+          </Group>
         </Group>
       </AppShell.Header>
 
@@ -134,7 +176,7 @@ export default function Layout() {
               key={to}
               component={RouterLink}
               to={to}
-              label={label}
+              label={typeof label === "function" ? label(can) : label}
               active={pathname === to || pathname.startsWith(`${to}/`)}
               leftSection={<Icon size={18} stroke={1.7} />}
               rightSection={
@@ -153,7 +195,8 @@ export default function Layout() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Outlet />
+        {/* A new key per team: every page loads again, nothing of the previous team stays on screen. */}
+        <Outlet key={team.id} />
       </AppShell.Main>
       <ChangePasswordModal opened={pwOpen} onClose={pw.close} />
     </AppShell>
