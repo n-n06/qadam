@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
     admin_name: str = "Администратор"
+    # Created on first start; data and people from before teams existed are moved into it (once).
+    default_team_name: str = "Qadam"
+    # Anyone may create an account (then join a team by its code or create one). False = only an admin adds people.
+    registration_open: bool = True
     # Password of the seeded demo users (SEED_DEMO=true).
     demo_password: str = "qadam-demo"
 

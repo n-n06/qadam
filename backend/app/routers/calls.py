@@ -8,6 +8,7 @@ from ..config import get_settings
 from ..db import get_session
 from ..models import Meeting, User, utcnow
 from ..schemas import MeetingOut
+from ..scope import current_team_id
 from ..security import require
 from ..serializers import meeting_out
 from ..services import livekit_service as lk
@@ -26,10 +27,18 @@ def _require_livekit() -> None:
 
 
 @router.post("/meetings/{meeting_id}/call/token")
-def call_token(meeting_id: int, session: Session = Depends(get_session), user: User = Depends(require("calls.join"))):
-    """Join token for the browser, issued for the logged-in user. The first join flips the meeting to `live`."""
+def call_token(
+    meeting_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(require("calls.join")),
+    team_id: int = Depends(current_team_id),
+):
+    """Join token for the browser, issued for the logged-in user. The first join flips the meeting to `live`.
+
+    Only for a meeting of the user's team: the token is the only key to the LiveKit room.
+    """
+    meeting = get_meeting_or_404(session, meeting_id, team_id)
     _require_livekit()
-    meeting = get_meeting_or_404(session, meeting_id)
     if meeting.status not in ("scheduled", "live"):
         raise HTTPException(409, "Звонок уже завершён")
     if meeting.status == "scheduled":
@@ -41,9 +50,14 @@ def call_token(meeting_id: int, session: Session = Depends(get_session), user: U
 
 
 @router.post("/meetings/{meeting_id}/call/end", response_model=MeetingOut)
-async def end_call(meeting_id: int, session: Session = Depends(get_session), user: User = Depends(require("calls.join"))):
+async def end_call(
+    meeting_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(require("calls.join")),
+    team_id: int = Depends(current_team_id),
+):
     """End the call for everybody (meeting author, lead or admin). LiveKit finalises the recording, then calls our webhook."""
-    meeting = get_managed_meeting(session, meeting_id, user)
+    meeting = get_managed_meeting(session, meeting_id, user, team_id)
     if meeting.status != "live":
         return meeting_out(session, meeting)
 

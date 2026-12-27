@@ -11,10 +11,48 @@ TaskPriority = Literal["high", "medium", "low"]
 SprintState = Literal["planned", "active", "finished"]
 
 
+# ------------------------------------------------------------------ teams
+TeamName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class TeamOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+
+
+class TeamAdminOut(TeamOut):
+    created_at: datetime
+    members: int = 0
+    meetings: int = 0
+    tasks: int = 0
+    code: Optional[str] = None  # only for the team's leads and for admins (permission team.manage_own)
+
+
+class TeamIn(BaseModel):
+    name: TeamName
+
+
+class JoinIn(BaseModel):
+    code: str = Field(min_length=1, max_length=40)  # digits; spaces and dashes are ignored
+
+
 # ------------------------------------------------------------------ auth / users
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class RegisterIn(BaseModel):
+    """Self-registration. Any address is accepted; the form warns if it is not a university one (@kbtu.kz)."""
+
+    name: PersonName
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    consent: bool = False  # must be true: consent to the processing of personal data (Law 94-V, Art. 7-8)
 
 
 class PasswordChange(BaseModel):
@@ -30,6 +68,7 @@ class UserOut(BaseModel):
     name: str
     role: str
     is_active: bool = True
+    team_id: Optional[int] = None
 
 
 class UserAdminOut(UserOut):
@@ -39,6 +78,8 @@ class UserAdminOut(UserOut):
 
 class MeOut(UserAdminOut):
     permissions: list[str]
+    # The team whose data this session works with: one's own team, or for an admin the one picked in the header.
+    team: Optional[TeamOut] = None
 
 
 class TokenOut(BaseModel):
@@ -53,6 +94,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     role: Role = "member"
+    team_id: Optional[int] = None  # not sent = the team the admin is looking at; null = no team yet
 
 
 class UserUpdate(BaseModel):
@@ -61,6 +103,7 @@ class UserUpdate(BaseModel):
     role: Optional[Role] = None
     is_active: Optional[bool] = None
     password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+    team_id: Optional[int] = None  # move to another team; null = out of every team (they can join one by code)
 
 
 class SegmentOut(BaseModel):

@@ -51,6 +51,9 @@ def init_db() -> None:
 
     SQLModel.metadata.create_all(engine)
     _add_missing_columns()
+    from .scope import ensure_default_team  # imports security, which needs this module first
+
+    ensure_default_team()
 
 
 def get_session():

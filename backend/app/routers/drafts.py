@@ -7,6 +7,7 @@ from sqlmodel import Session, func, select
 from ..db import get_session
 from ..models import DraftTask, Meeting, Task, TaskEvent, User, utcnow
 from ..schemas import DraftOut, DraftPatch, TaskOut
+from ..scope import check_member, current_team_id
 from ..security import require
 from ..services import audit
 from ..services.rules import resolve_due_text
@@ -15,9 +16,10 @@ from ..serializers import draft_out, task_out
 router = APIRouter(prefix="/api/drafts", tags=["review"])
 
 
-def _pending_or_error(session: Session, draft_id: int) -> DraftTask:
+def _pending_or_error(session: Session, draft_id: int, team_id: int) -> DraftTask:
     draft = session.get(DraftTask, draft_id)
-    if not draft:
+    meeting = session.get(Meeting, draft.meeting_id) if draft else None
+    if not meeting or meeting.team_id != team_id:  # a draft belongs to the team of its meeting
         raise HTTPException(404, "Черновик не найден")
     if draft.status != "pending":
         raise HTTPException(409, "Этот черновик уже обработан")
@@ -29,8 +31,14 @@ def list_drafts(
     status: Optional[str] = "pending",
     session: Session = Depends(get_session),
     _: User = Depends(require("drafts.read")),
+    team_id: int = Depends(current_team_id),
 ):
-    query = select(DraftTask).order_by(DraftTask.id)
+    query = (
+        select(DraftTask)
+        .join(Meeting, Meeting.id == DraftTask.meeting_id)
+        .where(Meeting.team_id == team_id)
+        .order_by(DraftTask.id)
+    )
     if status:
         query = query.where(DraftTask.status == status)
     return [draft_out(session, d) for d in session.exec(query).all()]
@@ -42,16 +50,16 @@ def edit_draft(
     body: DraftPatch,
     session: Session = Depends(get_session),
     user: User = Depends(require("drafts.review")),
+    team_id: int = Depends(current_team_id),
 ):
     """Edit before approval (F6 AC1). `assignee_id: null` / `due_text: null` mean 'not specified'."""
-    draft = _pending_or_error(session, draft_id)
+    draft = _pending_or_error(session, draft_id, team_id)
     data = body.model_dump(exclude_unset=True)
     if "title" in data:
         data["title"] = (data["title"] or "").strip()
         if not data["title"]:
             raise HTTPException(422, "Название не может быть пустым")
-    if data.get("assignee_id") is not None and not session.get(User, data["assignee_id"]):
-        raise HTTPException(422, "Исполнитель не найден")
+    check_member(session, data.get("assignee_id"), team_id)
     if "priority" in data and data["priority"] is None:  # null is not a priority; keep the current one
         del data["priority"]
     if "acceptance_criteria" in data:
@@ -73,14 +81,20 @@ def edit_draft(
 
 
 @router.post("/{draft_id}/approve", response_model=TaskOut, status_code=201)
-def approve_draft(draft_id: int, session: Session = Depends(get_session), user: User = Depends(require("drafts.review"))):
-    draft = _pending_or_error(session, draft_id)
+def approve_draft(
+    draft_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(require("drafts.review")),
+    team_id: int = Depends(current_team_id),
+):
+    draft = _pending_or_error(session, draft_id, team_id)
     actor_id = user.id
     meeting = session.get(Meeting, draft.meeting_id)
 
     number = (session.exec(select(func.max(Task.number))).one() or 0) + 1
     task = Task(
         number=number,
+        team_id=team_id,
         title=draft.title,
         description=draft.description,
         acceptance_criteria=list(draft.acceptance_criteria or []),
@@ -106,8 +120,13 @@ def approve_draft(draft_id: int, session: Session = Depends(get_session), user: 
 
 
 @router.post("/{draft_id}/reject", response_model=DraftOut)
-def reject_draft(draft_id: int, session: Session = Depends(get_session), user: User = Depends(require("drafts.review"))):
-    draft = _pending_or_error(session, draft_id)
+def reject_draft(
+    draft_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(require("drafts.review")),
+    team_id: int = Depends(current_team_id),
+):
+    draft = _pending_or_error(session, draft_id, team_id)
     before = audit.snapshot(draft)
     draft.status, draft.reviewed_by_id, draft.reviewed_at = "rejected", user.id, utcnow()
     session.add(draft)

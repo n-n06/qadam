@@ -39,6 +39,19 @@ body {
   background: var(--mantine-color-default-hover);
 }
 
+/* ---------- a team's join code: the whole number is the button that copies it */
+.team-code {
+  padding: 4px 10px;
+  border-radius: var(--mantine-radius-sm);
+}
+.team-code:hover {
+  background: var(--mantine-color-default-hover);
+}
+.team-code-digits {
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 /* ---------- clickable rows / cards */
 .row-link {
   cursor: pointer;

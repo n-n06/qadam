@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .db import init_db
-from .routers import audit, auth, calls, drafts, meetings, sprints, tasks, users
+from .routers import audit, auth, calls, drafts, meetings, sprints, tasks, teams, users
 from .seed import ensure_admin, seed_demo
 from .services import livekit_service
 from .services.retention import purge_recordings
@@ -55,6 +55,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(teams.router)
 app.include_router(meetings.router)
 app.include_router(calls.router)
 app.include_router(drafts.router)
@@ -72,4 +73,5 @@ def health():
         "drafter": settings.drafter,
         "support": settings.support_contact,
         "audio_retention_days": settings.audio_retention_days,
+        "registration_open": settings.registration_open,
     }

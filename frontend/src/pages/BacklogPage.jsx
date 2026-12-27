@@ -120,12 +120,12 @@ export default function BacklogPage() {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={100}>Ключ</Table.Th>
-                  <Table.Th w={130}>Приоритет</Table.Th>
+                  <Table.Th w={150}>Приоритет</Table.Th>
                   <Table.Th>Задача</Table.Th>
-                  <Table.Th w={180}>Исполнитель</Table.Th>
-                  <Table.Th w={120}>Срок</Table.Th>
-                  <Table.Th w={180}>Спринт</Table.Th>
-                  <Table.Th w={160}>Статус</Table.Th>
+                  <Table.Th w={160}>Исполнитель</Table.Th>
+                  <Table.Th w={110}>Срок</Table.Th>
+                  <Table.Th w={160}>Спринт</Table.Th>
+                  <Table.Th w={150}>Статус</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>

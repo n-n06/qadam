@@ -11,6 +11,7 @@ from app.main import app
 PUBLIC = {
     ("GET", "/api/health"),
     ("POST", "/api/auth/login"),
+    ("POST", "/api/auth/register"),  # creating an account; consent required, limited per IP
     ("POST", "/api/auth/refresh"),  # authenticated by the httpOnly refresh cookie, not the bearer token
     ("POST", "/api/auth/logout"),  # idempotent, only clears the cookie
     ("POST", "/api/livekit/webhook"),  # authenticated by LiveKit's signed JWT (see test below)
