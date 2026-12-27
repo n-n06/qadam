@@ -18,6 +18,7 @@ export const theme = createTheme({
 });
 
 export const TASK_STATUS_COLOR = { todo: "gray", in_progress: "blue", done: "teal" };
+export const TASK_PRIORITY_COLOR = { high: "red", medium: "yellow", low: "gray" };
 export const SPRINT_STATE_COLOR = { planned: "blue", active: "teal", finished: "gray" };
 export const AUDIT_ACTION_COLOR = { edit: "blue", approve: "teal", reject: "red" };
 export const MEETING_STATUS_COLOR = { scheduled: "gray", live: "red", processing: "yellow", ready: "teal", failed: "red" };

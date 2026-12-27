@@ -1,8 +1,17 @@
 import { Alert, Avatar, Badge, Box, Button, Center, Group, Stack, Text, ThemeIcon, Title, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconCircleCheck, IconInfoCircle, IconLock, IconX } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArrowDown,
+  IconArrowUp,
+  IconCircleCheck,
+  IconInfoCircle,
+  IconLock,
+  IconMinus,
+  IconX,
+} from "@tabler/icons-react";
 import { Link } from "react-router-dom";
-import { MEETING_STATUS, mmss, TASK_STATUS } from "../format.js";
-import { MEETING_STATUS_COLOR, TASK_STATUS_COLOR } from "../theme.js";
+import { MEETING_STATUS, mmss, TASK_PRIORITY, TASK_STATUS } from "../format.js";
+import { MEETING_STATUS_COLOR, TASK_PRIORITY_COLOR, TASK_STATUS_COLOR } from "../theme.js";
 
 export function Page({ title, sub, actions, children }) {
   return (
@@ -50,6 +59,19 @@ export function UserAvatar({ user, name, size = "sm" }) {
 export const TaskStatusBadge = ({ status }) => (
   <Badge variant="light" color={TASK_STATUS_COLOR[status]}>{TASK_STATUS[status]}</Badge>
 );
+
+const PRIORITY_ICON = { high: IconArrowUp, medium: IconMinus, low: IconArrowDown };
+
+/** `quiet` shows nothing for medium, so board cards only mark what stands out. */
+export function PriorityBadge({ priority = "medium", quiet = false }) {
+  if (quiet && priority === "medium") return null;
+  const Icon = PRIORITY_ICON[priority] ?? IconMinus;
+  return (
+    <Badge variant="light" color={TASK_PRIORITY_COLOR[priority]} leftSection={<Icon size={12} />} data-testid="priority">
+      {TASK_PRIORITY[priority] ?? priority}
+    </Badge>
+  );
+}
 
 export const MeetingStatusBadge = ({ status }) => (
   <Badge variant={status === "live" ? "filled" : "light"} color={MEETING_STATUS_COLOR[status]}>

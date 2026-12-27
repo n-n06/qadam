@@ -7,6 +7,7 @@ import { useMe } from "../context.jsx";
 import { dateTime, dayMonth, TASK_STATUS } from "../format.js";
 import { useLoad } from "../hooks.js";
 import { canEditTask } from "../permissions.js";
+import { PRIORITY_OPTIONS } from "../priority.js";
 import { plannableSprints } from "../sprints.js";
 import { SprintSuggestion } from "./sprints.jsx";
 import { Banner, UserAvatar } from "./ui.jsx";
@@ -14,7 +15,7 @@ import { Banner, UserAvatar } from "./ui.jsx";
 const NONE = "none";
 const STATUS_OPTIONS = Object.entries(TASK_STATUS).map(([value, label]) => ({ value, label }));
 
-/** Task detail with editable status / assignee / due date / sprint and the activity history (F3). */
+/** Task detail with editable status / priority / assignee / due date / sprint and the activity history (F3). */
 export default function TaskModal({ taskId, onClose, onChanged }) {
   const { me, can, activeUsers, byId } = useMe();
   const { data: task, error, reload } = useLoad(() => api.task(taskId), [taskId]);
@@ -22,6 +23,7 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
   const [saveError, setSaveError] = useState(null);
 
   const editable = task ? canEditTask(me, can, task) : false;
+  const canPrioritize = can("tasks.prioritize"); // the order of the backlog is the lead's call, see the API
   const people = [{ value: NONE, label: "Не указан" }, ...activeUsers.map((u) => ({ value: String(u.id), label: u.name }))];
   const sprintOptions = [
     { value: NONE, label: "Без спринта" },
@@ -71,6 +73,15 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
               onChange={(v) => v && save({ status: v })}
               allowDeselect={false}
               disabled={!editable}
+            />
+            <Select
+              label="Приоритет"
+              description={editable && !canPrioritize ? "Задаёт руководитель" : undefined}
+              data={PRIORITY_OPTIONS}
+              value={task.priority ?? "medium"}
+              onChange={(v) => v && save({ priority: v })}
+              allowDeselect={false}
+              disabled={!canPrioritize}
             />
             <Select
               label="Исполнитель"

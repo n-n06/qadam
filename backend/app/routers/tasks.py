@@ -1,5 +1,6 @@
 """Backlog / board tasks (F1) with activity history (F3)."""
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import case
 from sqlmodel import Session, func, select
 
 from ..db import get_session
@@ -13,6 +14,9 @@ from ..services.rules import resolve_due_text
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 STATUS_LABEL = {"todo": "К выполнению", "in_progress": "В работе", "done": "Готово"}
+PRIORITY_LABEL = {"high": "Высокий", "medium": "Средний", "low": "Низкий"}
+# Backlog order: high, medium, low; within one priority the newest task first.
+BACKLOG_ORDER = (case({"high": 0, "medium": 1, "low": 2}, value=Task.priority, else_=1), Task.number.desc())
 
 
 def _get_or_404(session: Session, task_id: int) -> Task:
@@ -41,6 +45,12 @@ def _check_user(session: Session, user_id) -> None:
         raise HTTPException(422, "Исполнитель не найден")
 
 
+def _check_can_prioritize(user: User) -> None:
+    """The order of the backlog is the Product Owner's call: leads and admins set priorities, members do not."""
+    if not has_permission(user.role, "tasks.prioritize"):
+        raise HTTPException(403, "Приоритет задаёт руководитель")
+
+
 def _check_sprint(session: Session, sprint_id) -> None:
     if sprint_id is not None and not session.get(Sprint, sprint_id):
         raise HTTPException(422, "Спринт не найден")
@@ -53,7 +63,7 @@ def _sprint_name(session: Session, sprint_id) -> str:
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(session: Session = Depends(get_session), _: User = Depends(require("tasks.read"))):
-    tasks = session.exec(select(Task).order_by(Task.number.desc())).all()
+    tasks = session.exec(select(Task).order_by(*BACKLOG_ORDER)).all()
     return [task_out(session, t) for t in tasks]
 
 
@@ -62,6 +72,8 @@ def create_task(body: TaskCreate, session: Session = Depends(get_session), user:
     """Manual creation - the pilot fallback when the AI pipeline is unavailable."""
     _check_user(session, body.assignee_id)
     _check_sprint(session, body.sprint_id)
+    if body.priority != "medium":
+        _check_can_prioritize(user)
     number = (session.exec(select(func.max(Task.number))).one() or 0) + 1
     due_text = (body.due_text or "").strip() or None
     task = Task(
@@ -72,11 +84,15 @@ def create_task(body: TaskCreate, session: Session = Depends(get_session), user:
         due_text=due_text,
         due_date=resolve_due_text(due_text, utcnow().date()),
         sprint_id=body.sprint_id,
+        priority=body.priority,
         created_by_id=user.id,
     )
     session.add(task)
     session.flush()
-    session.add(TaskEvent(task_id=task.id, actor_id=user.id, text="Задача создана вручную"))
+    created = "Задача создана вручную"
+    if task.priority != "medium":
+        created += f", приоритет: {PRIORITY_LABEL[task.priority].lower()}"
+    session.add(TaskEvent(task_id=task.id, actor_id=user.id, text=created))
     session.commit()
     session.refresh(task)
     return task_out(session, task)
@@ -99,6 +115,10 @@ def patch_task(
     task = _get_or_404(session, task_id)
     _check_can_edit(user, task)
     data = body.model_dump(exclude_unset=True)
+    if data.get("priority") is None:  # null is not a priority; keep the current one
+        data.pop("priority", None)
+    elif data["priority"] != task.priority:
+        _check_can_prioritize(user)  # before anything changes, so a refused request changes nothing
     actor_id = user.id
     notes: list[str] = []
 
@@ -115,6 +135,9 @@ def patch_task(
             notes.append(f"Срок: {task.due_text or 'не указан'} → {new_due or 'не указан'}")
             task.due_text = new_due
             task.due_date = resolve_due_text(new_due, utcnow().date())  # the old date no longer matches the wording
+    if "priority" in data and data["priority"] != task.priority:
+        notes.append(f"Приоритет: {PRIORITY_LABEL[task.priority]} → {PRIORITY_LABEL[data['priority']]}")
+        task.priority = data["priority"]
     if "sprint_id" in data and data["sprint_id"] != task.sprint_id:
         _check_sprint(session, data["sprint_id"])
         notes.append(f"Спринт: {_sprint_name(session, task.sprint_id)} → {_sprint_name(session, data['sprint_id'])}")

@@ -87,11 +87,12 @@ services:
 
   # Self-hosted LLM for the drafter (DRAFTER=llm). Off by default: `docker compose --profile llm up`.
   # Put the GGUF file into ./data/models (see README, "LLM drafter"). Limits mirror the dev stand: one CPU core;
-  # Qwen3-1.7B Q4_K_M peaked at ~1.45 GB RSS with this context size.
+  # Qwen3-1.7B Q4_K_M peaked at ~1.45 GB RSS with this context size. --cache-ram caps the prompt cache (default 8 GB),
+  # which otherwise grows until the container is OOM-killed.
   llm:
     profiles: [llm]
     image: ghcr.io/ggml-org/llama.cpp@sha256:ca40726778c25a7fadce42c09bada8484eab22e28bc283bdbf212e87b1555390  # server build used in the evals
-    command: -m /models/${LLM_MODEL_FILE:-Qwen3-1.7B-Q4_K_M.gguf} -c 2048 -t 1 -np 1 --host 0.0.0.0 --port 8080
+    command: -m /models/${LLM_MODEL_FILE:-Qwen3-1.7B-Q4_K_M.gguf} -c 2048 -t 1 -np 1 --cache-ram 256 --host 0.0.0.0 --port 8080
     volumes:
       - ./data/models:/models:ro
     cpus: 1
