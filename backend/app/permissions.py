@@ -27,6 +27,7 @@ _LEAD = _MEMBER | {
     "drafts.review",  # edit / approve / reject AI drafts (F6)
     "audit.read",  # the log of those decisions (US14)
     "tasks.update",  # any task
+    "tasks.prioritize",  # set a task's priority, i.e. the order of the backlog (F1)
     "sprints.manage",  # create, edit, delete sprints
 }
 _ADMIN = _LEAD | {

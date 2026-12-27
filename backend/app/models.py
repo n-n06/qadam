@@ -74,6 +74,8 @@ class DraftTask(SQLModel, table=True):
     assignee_id: Optional[int] = Field(default=None, foreign_key="users.id")  # None = "not specified" (F5 AC2)
     due_text: Optional[str] = None  # None = "not specified"
     due_date: Optional[date] = None  # resolved calendar date, None if the wording was vague
+    # Never set by the AI: the reviewer may change it before approving, the task inherits it.
+    priority: str = "medium"  # high | medium | low
     source_quote: str = ""
     status: str = "pending"  # pending | approved | rejected
     reviewer_id: Optional[int] = Field(default=None, foreign_key="users.id")
@@ -125,6 +127,8 @@ class Task(SQLModel, table=True):
     due_text: Optional[str] = None
     due_date: Optional[date] = None
     status: str = "todo"  # todo | in_progress | done
+    # The backlog is ordered high -> medium -> low, then newest first. Only a lead or admin changes it (F1).
+    priority: str = "medium"  # high | medium | low
     sprint_id: Optional[int] = Field(default=None, foreign_key="sprints.id", index=True)  # None = unplanned
     origin_meeting_id: Optional[int] = Field(default=None, foreign_key="meetings.id")
     origin_quote: str = ""

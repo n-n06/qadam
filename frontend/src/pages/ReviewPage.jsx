@@ -5,9 +5,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { useMe } from "../context.jsx";
-import { Banner, EmptyState, Page, UserAvatar } from "../components/ui.jsx";
+import { Banner, EmptyState, Page, PriorityBadge, UserAvatar } from "../components/ui.jsx";
 import { dayMonth } from "../format.js";
 import { useLoad } from "../hooks.js";
+import { PRIORITY_OPTIONS } from "../priority.js";
 
 const NONE = "none";
 
@@ -23,6 +24,7 @@ function EditForm({ draft, onSave, onCancel, busy }) {
     criteria: draft.acceptance_criteria.join("\n"),
     assignee_id: draft.assignee_id ? String(draft.assignee_id) : NONE,
     due_text: draft.due_text ?? "",
+    priority: draft.priority ?? "medium",
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.currentTarget.value });
 
@@ -31,7 +33,7 @@ function EditForm({ draft, onSave, onCancel, busy }) {
       <TextInput label="Название" value={f.title} onChange={set("title")} required />
       <Textarea label="Описание" autosize minRows={2} value={f.description} onChange={set("description")} />
       <Textarea label="Критерии готовности" description="По одному на строку" autosize minRows={2} value={f.criteria} onChange={set("criteria")} />
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Select
           label="Исполнитель"
           data={[{ value: NONE, label: "Не указан" }, ...activeUsers.map((u) => ({ value: String(u.id), label: u.name }))]}
@@ -41,6 +43,13 @@ function EditForm({ draft, onSave, onCancel, busy }) {
           searchable
         />
         <TextInput label="Срок" value={f.due_text} onChange={set("due_text")} placeholder="Не указан" />
+        <Select
+          label="Приоритет"
+          data={PRIORITY_OPTIONS}
+          value={f.priority}
+          onChange={(v) => setF({ ...f, priority: v ?? "medium" })}
+          allowDeselect={false}
+        />
       </SimpleGrid>
       <Group>
         <Button
@@ -53,6 +62,7 @@ function EditForm({ draft, onSave, onCancel, busy }) {
               acceptance_criteria: f.criteria.split("\n"),
               assignee_id: f.assignee_id === NONE ? null : Number(f.assignee_id),
               due_text: f.due_text,
+              priority: f.priority,
             })
           }
         >
@@ -146,6 +156,9 @@ function DraftCard({ draft, onDecided }) {
             </Field>
             <Field label="Срок">
               <Text size="sm" fw={draft.due_text ? 500 : 400} c={draft.due_text ? undefined : "dimmed"}>{draft.due_text ? `${draft.due_text}${draft.due_date ? ` · ${draft.due_date.split("-").reverse().join(".")}` : ""}` : "не указан"}</Text>
+            </Field>
+            <Field label="Приоритет">
+              <PriorityBadge priority={draft.priority} />
             </Field>
           </Group>
           {draft.source_quote ? <div className="quote">Из встречи — «{draft.source_quote}»</div> : null}

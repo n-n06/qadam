@@ -7,6 +7,7 @@ from .models import utcnow
 from .permissions import Role
 
 TaskStatus = Literal["todo", "in_progress", "done"]
+TaskPriority = Literal["high", "medium", "low"]
 SprintState = Literal["planned", "active", "finished"]
 
 
@@ -80,6 +81,7 @@ class DraftOut(BaseModel):
     assignee_id: Optional[int]
     due_text: Optional[str]
     due_date: Optional[date] = None
+    priority: str = "medium"
     source_quote: str
     status: str
     reviewer_id: Optional[int]
@@ -95,6 +97,7 @@ class DraftPatch(BaseModel):
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
     due_date: Optional[date] = None
+    priority: Optional[TaskPriority] = None
 
 
 class AuditChange(BaseModel):
@@ -189,6 +192,7 @@ class TaskCreate(BaseModel):
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
     sprint_id: Optional[int] = None
+    priority: TaskPriority = "medium"  # anything else needs tasks.prioritize
 
 
 class TaskPatch(BaseModel):
@@ -198,6 +202,7 @@ class TaskPatch(BaseModel):
     assignee_id: Optional[int] = None
     due_text: Optional[str] = None
     sprint_id: Optional[int] = None  # null = take the task out of its sprint
+    priority: Optional[TaskPriority] = None
 
 
 class EventOut(BaseModel):
@@ -219,6 +224,7 @@ class TaskOut(BaseModel):
     due_text: Optional[str]
     due_date: Optional[date] = None
     status: str
+    priority: str = "medium"
     origin_meeting_id: Optional[int]
     origin_quote: str
     created_by_id: Optional[int] = None

@@ -18,7 +18,7 @@ from ..models import DraftAudit, DraftTask, User
 
 AuditAction = Literal["edit", "approve", "reject"]
 
-FIELDS = ("title", "description", "acceptance_criteria", "assignee_id", "due_text", "due_date", "status")
+FIELDS = ("title", "description", "acceptance_criteria", "assignee_id", "due_text", "due_date", "priority", "status")
 
 
 def snapshot(draft: DraftTask) -> dict[str, Any]:

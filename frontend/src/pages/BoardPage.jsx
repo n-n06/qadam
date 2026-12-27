@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { useMe } from "../context.jsx";
 import { SprintSelect, SprintSummary, useSprintFilter } from "../components/sprints.jsx";
-import { Banner, Page, UserAvatar } from "../components/ui.jsx";
+import { Banner, Page, PriorityBadge, UserAvatar } from "../components/ui.jsx";
 import TaskModal from "../components/TaskModal.jsx";
 import { parseDate, TASK_STATUS } from "../format.js";
 import { useLoad } from "../hooks.js";
@@ -101,7 +101,10 @@ export default function BoardPage() {
                       onClick={() => setOpen(t.id)}
                       onKeyDown={(e) => e.key === "Enter" && setOpen(t.id)}
                     >
-                      <Text size="xs" c="dimmed" ff="monospace">{t.key}</Text>
+                      <Group justify="space-between" gap="xs">
+                        <Text size="xs" c="dimmed" ff="monospace">{t.key}</Text>
+                        <PriorityBadge priority={t.priority} quiet />
+                      </Group>
                       <Text size="sm" fw={500} mt={4} lineClamp={3}>{t.title}</Text>
                       <Group justify="space-between" mt="sm">
                         {t.origin_meeting_id ? (

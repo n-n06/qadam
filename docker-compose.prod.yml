@@ -127,14 +127,16 @@ services:
   # Self-hosted Qwen for the drafter (DRAFTER=llm). The GGUF file must be in ./data/models before `up`
   # (deploy/README.md, step 3). Not published: only the backend reaches it, on the compose network.
   # Qwen3-1.7B Q4_K_M peaks at ~1.45 GB RSS with -c 2048; sized for a 4 vCPU / 8 GB server, shared with Whisper.
+  # --cache-ram caps llama-server's prompt cache (default 8 GB). Without it the cache grew past the memory limit
+  # after ~15 min of drafting and the server was OOM-killed (27 Dec 2026); drafts then fell back to the rules.
   llm:
     image: ghcr.io/ggml-org/llama.cpp@sha256:ca40726778c25a7fadce42c09bada8484eab22e28bc283bdbf212e87b1555390  # server build used in the evals
     restart: unless-stopped
-    command: -m /models/${LLM_MODEL_FILE:-Qwen3-1.7B-Q4_K_M.gguf} -c 2048 -t ${LLM_THREADS:-2} -np 1 --host 0.0.0.0 --port 8080
+    command: -m /models/${LLM_MODEL_FILE:-Qwen3-1.7B-Q4_K_M.gguf} -c 2048 -t ${LLM_THREADS:-2} -np 1 --cache-ram 256 --host 0.0.0.0 --port 8080
     volumes:
       - ./data/models:/models:ro
     cpus: ${LLM_THREADS:-2}
-    mem_limit: 2g
+    mem_limit: 3g
 
 volumes:
   postgres-data:

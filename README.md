@@ -21,7 +21,7 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | **F4** In-app audio call + transcription | `CallPage.jsx`, `routers/calls.py`, `services/livekit_service.py`, `services/transcription.py`. Failure shows a visible error and offers manual audio / text upload (F4 AC2). |
 | **F5** Draft tasks from transcript | `services/drafting.py` (interface), `services/pipeline.py`. Never invents assignee / due date → "не указан" (F5 AC2). |
 | **F6** Human review gate | `ReviewPage.jsx`, `routers/drafts.py`. Edit / approve / reject. Unreviewed drafts exist *only* in the review queue, never in backlog or board (F6 AC2). |
-| **F1** Backlog + Kanban board | `BacklogPage.jsx`, `BoardPage.jsx` (drag & drop), `routers/tasks.py`, manual task creation as the pilot fallback. |
+| **F1** Prioritized backlog + Kanban board | `BacklogPage.jsx`, `BoardPage.jsx` (drag & drop), `routers/tasks.py`, manual task creation as the pilot fallback. Priority high / medium / low: the backlog is ordered by it (then newest first) and can be filtered; only a lead or admin sets it (`tasks.prioritize`), on the task or on the review card before approval. The AI never sets it. `tests/test_priority.py`. |
 | **F2** Sprints (US13) | `SprintsPage.jsx`, `components/sprints.jsx`, `routers/sprints.py`; board and backlog filtered by sprint. See [Sprints](#sprints-f2). |
 | **F3** Task detail + activity history | `components/TaskModal.jsx`, `TaskEvent` model. |
 | **F7** Login + roles (RBAC) | `security.py`, `permissions.py`, `routers/auth.py`, `routers/users.py`, `LoginPage.jsx`, `TeamPage.jsx`. See below. |
@@ -189,7 +189,9 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
   ```
 * **Status:** `docker-compose.prod.yml` runs Qwen3-1.7B with `DRAFTER=llm` (set `DRAFTER=placeholder` in `.env` to
   turn it off); the dev stand keeps `DRAFTER=placeholder`. The dev stand has 1 vCPU and
-  ~2 GB for the whole project; Qwen3-1.7B Q4_K_M needs ~1.45 GB RSS and ~5–10 s per fragment on one core. Quality is
+  ~2 GB for the whole project; Qwen3-1.7B Q4_K_M needs ~1.45 GB RSS and ~5–10 s per fragment on one core.
+  Keep `--cache-ram` small (256 MB in both compose files): llama-server's prompt cache defaults to 8 GB and, under a
+  2 GB limit, got the server OOM-killed after ~15 min of drafting (the drafts fell back to the rules). Quality is
   measured with `backend/eval` (12 real meetings ru/en + synthetic cases, see `backend/eval/README.md`); on real
   meetings no model up to 2B parameters reaches the targets yet, mostly because of false positives.
 

@@ -22,6 +22,9 @@ export const initials = (name) => (name || "?").slice(0, 2).toUpperCase();
 
 export const TASK_STATUS = { todo: "К выполнению", in_progress: "В работе", done: "Готово" };
 
+// In backlog order. Mirrors PRIORITY_LABEL in backend/app/routers/tasks.py.
+export const TASK_PRIORITY = { high: "Высокий", medium: "Средний", low: "Низкий" };
+
 export const SPRINT_STATE = { planned: "Запланирован", active: "Идёт", finished: "Завершён" };
 
 export const MEETING_STATUS = {

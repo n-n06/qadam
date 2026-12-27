@@ -52,6 +52,8 @@ def edit_draft(
             raise HTTPException(422, "Название не может быть пустым")
     if data.get("assignee_id") is not None and not session.get(User, data["assignee_id"]):
         raise HTTPException(422, "Исполнитель не найден")
+    if "priority" in data and data["priority"] is None:  # null is not a priority; keep the current one
+        del data["priority"]
     if "acceptance_criteria" in data:
         data["acceptance_criteria"] = [c.strip() for c in (data["acceptance_criteria"] or []) if c.strip()]
     if "due_text" in data:
@@ -85,6 +87,7 @@ def approve_draft(draft_id: int, session: Session = Depends(get_session), user: 
         assignee_id=draft.assignee_id,
         due_text=draft.due_text,
         due_date=draft.due_date,
+        priority=draft.priority or "medium",
         origin_meeting_id=draft.meeting_id,
         origin_quote=draft.source_quote,
         created_by_id=actor_id,
