@@ -271,3 +271,18 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
 - **«Запись пока не началась»:** the `room_started` webhook did not reach the backend — check the webhook URL in `livekit.yaml` (see step 3) and `docker compose logs livekit egress`.
 - **Egress finishes but the file is missing:** permissions on `data/recordings` (`chmod 777` for local dev).
 - **First transcription is slow:** the model is downloading and loading; subsequent ones reuse it. Timing per audio minute is logged (`qadam.transcription`) — the same metric as the T4 benchmark.
+
+---
+
+```
+                                    __
+                                 __|    done
+                              __|    review
+                           __|    in progress
+                     o  __|    backlog
+                    /|\|    meeting
+                    / \
+```
+
+*Qadam* (қадам) is Kazakh for "step". Every big release starts with a small one, usually right after
+someone on a call says «давайте сделаем».
