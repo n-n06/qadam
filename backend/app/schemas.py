@@ -246,6 +246,7 @@ class TaskPatch(BaseModel):
     due_text: Optional[str] = None
     sprint_id: Optional[int] = None  # null = take the task out of its sprint
     priority: Optional[TaskPriority] = None
+    deliverable_url: Optional[str] = None  # "" or null = no link
 
 
 class EventOut(BaseModel):
@@ -270,6 +271,7 @@ class TaskOut(BaseModel):
     priority: str = "medium"
     origin_meeting_id: Optional[int]
     origin_quote: str
+    deliverable_url: Optional[str] = None
     created_by_id: Optional[int] = None
     created_at: datetime
     origin_meeting_title: Optional[str] = None

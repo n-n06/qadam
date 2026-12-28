@@ -3,6 +3,7 @@ import { IconListDetails, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../api.js";
 import { useMe } from "../context.jsx";
+import { DeliverableIcon } from "../components/deliverable.jsx";
 import { SprintSelect, SprintSuggestion, useSprintFilter } from "../components/sprints.jsx";
 import { Banner, EmptyState, Page, PriorityBadge, TaskStatusBadge, UserAvatar } from "../components/ui.jsx";
 import TaskModal from "../components/TaskModal.jsx";
@@ -143,7 +144,10 @@ export default function BacklogPage() {
                       <Table.Td><PriorityBadge priority={t.priority} /></Table.Td>
                       <Table.Td>
                         <Text size="sm" fw={500}>{t.title}</Text>
-                        <Text size="xs" c="dimmed">{originLabel(t)}</Text>
+                        <Group gap={4} wrap="nowrap">
+                          <Text size="xs" c="dimmed">{originLabel(t)}</Text>
+                          <DeliverableIcon url={t.deliverable_url} size="xs" />
+                        </Group>
                       </Table.Td>
                       <Table.Td>
                         {assignee ? (

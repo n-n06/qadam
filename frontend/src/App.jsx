@@ -11,6 +11,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 import MeetingPage from "./pages/MeetingPage.jsx";
 import MeetingsPage from "./pages/MeetingsPage.jsx";
 import MyTeamPage from "./pages/MyTeamPage.jsx";
+import PrivacyPage from "./pages/PrivacyPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import ReviewPage from "./pages/ReviewPage.jsx";
 import SprintsPage from "./pages/SprintsPage.jsx";
@@ -42,6 +43,7 @@ function AppRoutes() {
     <Routes>
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />
+      <Route path="privacy" element={<PrivacyPage />} />
       <Route
         element={
           <RequireAuth>

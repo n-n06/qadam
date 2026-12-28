@@ -3,6 +3,7 @@ import { IconMicrophone } from "@tabler/icons-react";
 import { useState } from "react";
 import { api } from "../api.js";
 import { useMe } from "../context.jsx";
+import { DeliverableIcon } from "../components/deliverable.jsx";
 import { SprintSelect, SprintSummary, useSprintFilter } from "../components/sprints.jsx";
 import { Banner, Page, PriorityBadge, UserAvatar } from "../components/ui.jsx";
 import TaskModal from "../components/TaskModal.jsx";
@@ -124,6 +125,7 @@ export default function BoardPage() {
                           <span />
                         )}
                         <Group gap={6}>
+                          <DeliverableIcon url={t.deliverable_url} />
                           {t.due_text ? <Text size="xs" c="dimmed">{t.due_text}</Text> : null}
                           {t.assignee_id ? <UserAvatar user={byId[t.assignee_id]} size="sm" /> : null}
                         </Group>

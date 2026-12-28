@@ -153,6 +153,8 @@ class Task(SQLModel, table=True):
     sprint_id: Optional[int] = Field(default=None, foreign_key="sprints.id", index=True)  # None = unplanned
     origin_meeting_id: Optional[int] = Field(default=None, foreign_key="meetings.id")
     origin_quote: str = ""
+    # The result of the work: a Google Doc, a GitHub pull request, a Figma file. http(s) only (routers/tasks.py).
+    deliverable_url: Optional[str] = None
     created_by_id: Optional[int] = Field(default=None, foreign_key="users.id")
     created_at: datetime = Field(default_factory=utcnow)
 

@@ -103,7 +103,17 @@ export default function RegisterPage() {
             <Checkbox
               checked={f.consent}
               onChange={(e) => setF({ ...f, consent: e.currentTarget.checked })}
-              label="Даю согласие на обработку моих персональных данных: имени, почты, а также записей, текстов и задач встреч моей команды. Их видят только участники команды и администраторы Qadam."
+              label={
+                <>
+                  Даю согласие на обработку моих персональных данных: имени, почты, а также записей, текстов и задач
+                  встреч моей команды. Их видят только участники команды и администраторы Qadam. Подробнее —
+                  в{" "}
+                  <Anchor component={Link} to="/privacy" target="_blank" rel="noopener" inherit>
+                    политике конфиденциальности
+                  </Anchor>
+                  .
+                </>
+              }
             />
             <Button type="submit" size="md" loading={busy} disabled={!valid} fullWidth mt="xs">
               Зарегистрироваться
