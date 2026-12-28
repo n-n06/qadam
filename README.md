@@ -14,6 +14,14 @@ Meeting-to-task platform: **audio call → recording → Whisper transcript → 
 | Transcription | **faster-whisper** (CTranslate2 build of OpenAI Whisper), runs on your own hardware |
 | NLP (draft tasks) | Rule-based drafter by default; experimental self-hosted LLM drafter (Qwen + llama.cpp) behind `DRAFTER=llm`, see below |
 
+## Documentation
+
+| Document | What is inside |
+| --- | --- |
+| [docs/FEATURES.md](docs/FEATURES.md) | Feature walkthrough with screenshots (in Russian) |
+| [deploy/README.md](deploy/README.md) | Production deployment |
+| [backend/eval/README.md](backend/eval/README.md) | How draft-task quality is measured |
+
 ## What is implemented (MVP = F1, F3, F4, F5-interface, F6; Sprint 6 adds F2 and the F10 audit log)
 
 | Feature (A2) | Where |
@@ -174,7 +182,7 @@ Run the backend locally (step 1) with `LIVEKIT_API_URL=http://localhost:7880`, *
 
 LiveKit calls the backend webhook at `http://backend:8000/api/livekit/webhook` (set in `livekit.yaml`). If you run the backend *outside* Docker, change that URL to `http://host.docker.internal:8000/api/livekit/webhook`.
 
-Open Qadam in two browser tabs, pick different users in the sidebar, start a call in one and join from the other (Звонок → «Идут сейчас»). **«Завершить для всех»** closes the room → Egress finalises the OGG → webhook → Whisper → drafts appear in **Проверка**.
+Open Qadam in two separate browser sessions (e.g. a normal and a private window; tabs of one window share the login cookie), log in as different demo users, start a call in one and join from the other (Звонок → «Идут сейчас»). **«Завершить для всех»** closes the room → Egress finalises the OGG → webhook → Whisper → drafts appear in **Проверка**.
 
 Without LiveKit (empty `LIVEKIT_API_KEY`) the app still works end to end through **Звонок → Загрузить запись** (any audio file) or by pasting a transcript.
 
@@ -263,3 +271,18 @@ Segment rows ─► sentences ─► windows around cue sentences ─► llama-s
 - **«Запись пока не началась»:** the `room_started` webhook did not reach the backend — check the webhook URL in `livekit.yaml` (see step 3) and `docker compose logs livekit egress`.
 - **Egress finishes but the file is missing:** permissions on `data/recordings` (`chmod 777` for local dev).
 - **First transcription is slow:** the model is downloading and loading; subsequent ones reuse it. Timing per audio minute is logged (`qadam.transcription`) — the same metric as the T4 benchmark.
+
+---
+
+```
+                                    __
+                                 __|    done
+                              __|    review
+                           __|    in progress
+                     o  __|    backlog
+                    /|\|    meeting
+                    / \
+```
+
+*Qadam* (қадам) is Kazakh for "step". Every big release starts with a small one, usually right after
+someone on a call says «давайте сделаем».
