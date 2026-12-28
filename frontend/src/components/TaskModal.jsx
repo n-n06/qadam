@@ -9,13 +9,14 @@ import { useLoad } from "../hooks.js";
 import { canEditTask } from "../permissions.js";
 import { PRIORITY_OPTIONS } from "../priority.js";
 import { plannableSprints } from "../sprints.js";
+import { DeliverableField } from "./deliverable.jsx";
 import { SprintSuggestion } from "./sprints.jsx";
 import { Banner, UserAvatar } from "./ui.jsx";
 
 const NONE = "none";
 const STATUS_OPTIONS = Object.entries(TASK_STATUS).map(([value, label]) => ({ value, label }));
 
-/** Task detail with editable status / priority / assignee / due date / sprint and the activity history (F3). */
+/** Task detail with editable status / priority / assignee / due date / sprint / result and the activity history (F3). */
 export default function TaskModal({ taskId, onClose, onChanged }) {
   const { me, can, activeUsers, byId } = useMe();
   const { data: task, error, reload } = useLoad(() => api.task(taskId), [taskId]);
@@ -114,6 +115,8 @@ export default function TaskModal({ taskId, onClose, onChanged }) {
               <SprintSuggestion task={task} onAccept={() => save({ sprint_id: task.suggested_sprint_id })} />
             </Group>
           ) : null}
+
+          <DeliverableField task={task} editable={editable} onSave={(url) => save({ deliverable_url: url })} />
 
           {task.acceptance_criteria.length ? (
             <div>

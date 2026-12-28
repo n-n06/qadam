@@ -1,4 +1,7 @@
 """Backlog / board tasks (F1) with activity history (F3)."""
+from typing import Optional
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case
 from sqlmodel import Session, func, select
@@ -18,6 +21,7 @@ STATUS_LABEL = {"todo": "К выполнению", "in_progress": "В работ
 PRIORITY_LABEL = {"high": "Высокий", "medium": "Средний", "low": "Низкий"}
 # Backlog order: high, medium, low; within one priority the newest task first.
 BACKLOG_ORDER = (case({"high": 0, "medium": 1, "low": 2}, value=Task.priority, else_=1), Task.number.desc())
+DELIVERABLE_MAX = 1000
 
 
 def _get_or_404(session: Session, task_id: int, team_id: int) -> Task:
@@ -42,6 +46,21 @@ def _check_can_prioritize(user: User) -> None:
     """The order of the backlog is the Product Owner's call: leads and admins set priorities, members do not."""
     if not has_permission(user.role, "tasks.prioritize"):
         raise HTTPException(403, "Приоритет задаёт руководитель")
+
+
+def _deliverable(value) -> Optional[str]:
+    """A link to the result of the task, or None. Only http(s): the page shows it as a link people click."""
+    url = (value or "").strip()
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url)
+        is_web = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:  # e.g. a broken IPv6 address
+        is_web = False
+    if not is_web or len(url) > DELIVERABLE_MAX or any(c.isspace() for c in url):
+        raise HTTPException(422, "Результат: нужна ссылка, которая начинается с https://")
+    return url
 
 
 def _sprint_name(session: Session, sprint_id) -> str:
@@ -123,6 +142,8 @@ def patch_task(
         data.pop("priority", None)
     elif data["priority"] != task.priority:
         _check_can_prioritize(user)  # before anything changes, so a refused request changes nothing
+    if "deliverable_url" in data:
+        data["deliverable_url"] = _deliverable(data["deliverable_url"])  # also before anything changes
     actor_id = user.id
     notes: list[str] = []
 
@@ -152,6 +173,9 @@ def patch_task(
     if "description" in data and data["description"] is not None and data["description"] != task.description:
         notes.append("Описание изменено")
         task.description = data["description"]
+    if "deliverable_url" in data and data["deliverable_url"] != task.deliverable_url:
+        notes.append(f"Результат: {task.deliverable_url or 'не указан'} → {data['deliverable_url'] or 'не указан'}")
+        task.deliverable_url = data["deliverable_url"]
 
     session.add(task)
     for text in notes:
