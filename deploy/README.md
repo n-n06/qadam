@@ -49,6 +49,9 @@ crontab -e                            # add: 15 21 * * * /root/qadam/backup.sh >
   the recordings archive is unpacked to the end first.
 * Before every deploy: a copy of the database. If it fails, the deploy stops and the running version stays.
 * After a healthy deploy: images older than the previous version are deleted (issue I2, the full disk of 27 Oct).
+* Before every upload and deploy: a disk check (RA2). Above 80% used, old qadam images are removed first (the running
+  version and the one being deployed stay); if the disk is still above 80%, the step stops before anything changes and
+  the Deploy run fails on GitHub. Free space by hand (`docker system df`, old copies in `backups/`) and run it again.
 
 The copies are on the same server, so they do not survive losing it. Take them off the server regularly, from your laptop:
 `rsync -a root@<host>:qadam/backups/ ~/qadam-backups/`. They contain meeting data: keep them private.
